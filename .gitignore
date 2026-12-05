@@ -1,0 +1,21 @@
+/target
+
+# Generated Kotlin bindings and native libraries. Regenerate them; never commit.
+/app/build/
+/core/generated/
+
+# Android / Gradle
+.gradle/
+build/
+local.properties
+*.iml
+.idea/
+.cxx/
+.kotlin/
+
+# Release and analysis artifacts.
+/downloads/
+/out/
+*.apk
+.env
+.DS_Store

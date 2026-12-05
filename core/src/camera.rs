@@ -1,0 +1,407 @@
+//! High-level camera operations built on the control transport.
+
+use std::collections::BTreeMap;
+use std::time::Duration;
+
+use serde_json::{Map, Value, json};
+
+use crate::error::{Error, Result};
+use crate::media::{self, DirEntry, MediaEntry};
+use crate::protocol::{msg, record_mode, system_mode};
+use crate::transport::{Connection, ConnectionConfig};
+
+pub struct Camera {
+    conn: Connection,
+    settings: BTreeMap<String, String>,
+}
+
+impl Camera {
+    /// Connect and open a control session (msg 257).
+    pub async fn connect(config: ConnectionConfig) -> Result<Self> {
+        let mut conn = Connection::connect(config).await?;
+        conn.start_session().await?;
+        Ok(Self {
+            conn,
+            settings: BTreeMap::new(),
+        })
+    }
+
+    pub fn host(&self) -> &str {
+        self.conn.host()
+    }
+
+    pub fn token(&self) -> Option<i64> {
+        self.conn.token()
+    }
+
+    pub async fn close(&mut self) -> Result<()> {
+        self.conn.end_session().await
+    }
+
+    pub async fn heartbeat(&mut self) -> Result<()> {
+        self.conn.heartbeat().await
+    }
+
+    /// Send an arbitrary command. The caller is responsible for semantics.
+    pub async fn raw_request(&mut self, msg_id: u32, params: Map<String, Value>) -> Result<Value> {
+        self.conn.request(msg_id, params).await
+    }
+
+    /// Read the next raw notification (`msg_id 7`).
+    pub async fn next_notification(&mut self) -> Result<Value> {
+        self.conn.next_notification().await
+    }
+
+    /// Wait for one of `types`; an empty slice accepts any notification.
+    pub async fn wait_for_notification(
+        &mut self,
+        types: &[&str],
+        timeout: Duration,
+    ) -> Result<Value> {
+        tokio::time::timeout(timeout, async {
+            loop {
+                let value = self.conn.next_notification().await?;
+                let notification_type = value
+                    .get("type")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default();
+
+                if types.is_empty() || types.contains(&notification_type) {
+                    return Ok(value);
+                }
+
+                tracing::debug!(notification_type, "ignoring notification");
+            }
+        })
+        .await
+        .map_err(|_| Error::NotificationTimeout)?
+    }
+
+    // ---------------------------------------------------------------------
+    // Settings
+    // ---------------------------------------------------------------------
+
+    pub async fn refresh_settings(&mut self) -> Result<()> {
+        let response = self.conn.request(msg::GET_ALL_SETTINGS, Map::new()).await?;
+
+        let mut settings = BTreeMap::new();
+        if let Some(param) = response.get("param") {
+            collect_settings(param, &mut settings);
+        }
+        self.settings = settings;
+        Ok(())
+    }
+
+    pub fn settings(&self) -> &BTreeMap<String, String> {
+        &self.settings
+    }
+
+    pub fn setting(&self, name: &str) -> Option<&str> {
+        self.settings.get(name).map(String::as_str)
+    }
+
+    pub fn require_setting(&self, name: &str) -> Result<&str> {
+        self.setting(name)
+            .ok_or_else(|| Error::Other(format!("camera did not report setting `{name}`")))
+    }
+
+    pub fn model(&self) -> &str {
+        self.setting("model").unwrap_or("")
+    }
+
+    pub fn serial_number(&self) -> Option<&str> {
+        self.setting("serial_number")
+    }
+
+    pub async fn set_setting(&mut self, name: &str, value: &str) -> Result<()> {
+        let mut params = Map::new();
+        params.insert("type".to_string(), json!(name));
+        params.insert("param".to_string(), json!(value));
+        self.conn.request(msg::SET_SETTING, params).await?;
+        self.settings.insert(name.to_string(), value.to_string());
+        Ok(())
+    }
+
+    pub async fn set_system_mode(&mut self, mode: &str) -> Result<()> {
+        let mode = match mode.to_ascii_lowercase().as_str() {
+            "record" | "video" => system_mode::RECORD,
+            "capture" | "photo" => system_mode::CAPTURE,
+            other => {
+                return Err(Error::Other(format!(
+                    "unknown system mode `{other}` (use record or capture)"
+                )));
+            }
+        };
+        self.set_setting("system_mode", mode).await
+    }
+
+    pub async fn set_record_mode(&mut self, mode: &str) -> Result<()> {
+        self.set_setting("rec_mode", record_mode_value(mode)).await
+    }
+
+    pub async fn set_capture_mode(&mut self, mode: &str, option: &str) -> Result<()> {
+        let mut params = Map::new();
+        params.insert(
+            "param".to_string(),
+            json!(format!(
+                "{};{}",
+                crate::protocol::capture_mode_value(mode),
+                option
+            )),
+        );
+        self.conn.request(msg::SET_CAPTURE_MODE, params).await?;
+        Ok(())
+    }
+
+    pub async fn get_options(&mut self, name: &str) -> Result<Vec<Value>> {
+        let mut params = Map::new();
+        params.insert("param".to_string(), json!(name));
+        let response = self.conn.request(msg::GET_OPTIONS, params).await?;
+        Ok(response
+            .get("options")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default())
+    }
+
+    // ---------------------------------------------------------------------
+    // Status
+    // ---------------------------------------------------------------------
+
+    pub async fn status(&mut self, kind: &str) -> Result<Value> {
+        let mut params = Map::new();
+        params.insert("type".to_string(), json!(kind));
+        self.conn.request(msg::GET_STATUS, params).await
+    }
+
+    pub async fn app_status(&mut self) -> Result<String> {
+        let response = self.status("app_status").await?;
+        Ok(response
+            .get("param")
+            .map(value_to_string)
+            .unwrap_or_default())
+    }
+
+    pub async fn sd_card_status(&mut self) -> Result<String> {
+        let response = self.status("sd_card_status").await?;
+        Ok(response
+            .get("param")
+            .map(value_to_string)
+            .unwrap_or_default())
+    }
+
+    pub async fn sd_info(&mut self, kind: &str) -> Result<Value> {
+        let mut params = Map::new();
+        params.insert("type".to_string(), json!(kind));
+        self.conn.request(msg::GET_SD_INFO, params).await
+    }
+
+    // ---------------------------------------------------------------------
+    // Capture / record
+    // ---------------------------------------------------------------------
+
+    /// Trigger a capture. `mode` is a user-friendly name or a raw camera string.
+    pub async fn take_photo(&mut self, mode: &str, option: &str) -> Result<()> {
+        let mut params = Map::new();
+        params.insert(
+            "param".to_string(),
+            json!(format!(
+                "{};{}",
+                crate::protocol::capture_mode_value(mode),
+                option
+            )),
+        );
+        self.conn.request(msg::CAPTURE, params).await?;
+        Ok(())
+    }
+
+    pub async fn start_recording(&mut self) -> Result<()> {
+        let mut params = Map::new();
+        params.insert("param".to_string(), json!("none_force"));
+        self.conn.request(msg::START_RECORD, params).await?;
+        Ok(())
+    }
+
+    pub async fn stop_recording(&mut self) -> Result<()> {
+        self.conn.request(msg::STOP_RECORD, Map::new()).await?;
+        Ok(())
+    }
+
+    pub async fn trigger_timelapse(&mut self) -> Result<()> {
+        self.conn
+            .request(msg::TIMELAPSE_TRIGGER, Map::new())
+            .await?;
+        Ok(())
+    }
+
+    pub async fn stop_self_timer(&mut self) -> Result<()> {
+        self.conn.request(msg::STOP_SELF_TIMER, Map::new()).await?;
+        Ok(())
+    }
+
+    // ---------------------------------------------------------------------
+    // Media
+    // ---------------------------------------------------------------------
+
+    pub async fn list_directories(&mut self) -> Result<Vec<DirEntry>> {
+        let mut params = Map::new();
+        params.insert("param".to_string(), json!("D:"));
+        let response = self.conn.request(msg::LIST_DIRECTORIES, params).await?;
+
+        let mut directories = Vec::new();
+        for item in response
+            .get("listing")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            let Some(object) = item.as_object() else {
+                continue;
+            };
+            for (name, value) in object {
+                if !media::is_media_dir(name) {
+                    continue;
+                }
+                let (count, date) = media::parse_count_value(&value_to_string(value));
+                directories.push(DirEntry {
+                    name: name.clone(),
+                    path: format!("{}{name}", media::CAMERA_DCIM),
+                    count,
+                    date,
+                });
+            }
+        }
+
+        directories.sort_by(|left, right| left.name.cmp(&right.name));
+        Ok(directories)
+    }
+
+    pub async fn list_dir(&mut self, path: &str, from: u32, to: u32) -> Result<Vec<MediaEntry>> {
+        let mut params = Map::new();
+        params.insert("param".to_string(), json!(path));
+        params.insert("from".to_string(), json!(from));
+        params.insert("to".to_string(), json!(to));
+
+        let response = self.conn.request(msg::LIST_FILES, params).await?;
+        let mut entries = Vec::new();
+
+        for item in response
+            .get("listing")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            let Some(object) = item.as_object() else {
+                continue;
+            };
+            for (name, value) in object {
+                let (size, date) = media::parse_file_value(&value_to_string(value));
+                entries.push(MediaEntry {
+                    dir: path.trim_end_matches('/').to_string(),
+                    name: name.clone(),
+                    path: format!("{}/{}", path.trim_end_matches('/'), name),
+                    size,
+                    date,
+                    kind: media::MediaKind::from_name(name),
+                });
+            }
+        }
+
+        // Newest first; fall back to name for entries without a date.
+        entries.sort_by(|left, right| match (&right.date, &left.date) {
+            (Some(right_date), Some(left_date)) => right_date
+                .cmp(left_date)
+                .then_with(|| right.name.cmp(&left.name)),
+            _ => right.name.cmp(&left.name),
+        });
+
+        Ok(entries)
+    }
+
+    /// List all media, paging in blocks of 500 like the Android app.
+    pub async fn list_all_media(&mut self, limit: usize) -> Result<Vec<MediaEntry>> {
+        if limit == 0 {
+            return Ok(Vec::new());
+        }
+
+        let mut all = Vec::new();
+        for directory in self.list_directories().await? {
+            if all.len() >= limit {
+                break;
+            }
+
+            let remaining = (limit - all.len()) as u32;
+            let wanted = directory.count.min(remaining);
+            let mut from = 0u32;
+
+            while from < wanted {
+                let to = (from + 499).min(wanted - 1);
+                let mut page = self.list_dir(&directory.path, from, to).await?;
+                all.append(&mut page);
+                from = to + 1;
+            }
+        }
+
+        all.truncate(limit);
+        Ok(all)
+    }
+
+    pub async fn delete_file(&mut self, path: &str) -> Result<()> {
+        let mut params = Map::new();
+        params.insert("param".to_string(), json!(path));
+        self.conn.request(msg::DELETE_FILE, params).await?;
+        Ok(())
+    }
+}
+
+fn collect_settings(value: &Value, out: &mut BTreeMap<String, String>) {
+    match value {
+        Value::Array(items) => {
+            for item in items {
+                collect_settings(item, out);
+            }
+        }
+        Value::Object(map) => {
+            for (key, value) in map {
+                out.insert(key.clone(), value_to_string(value));
+            }
+        }
+        _ => {}
+    }
+}
+
+fn value_to_string(value: &Value) -> String {
+    match value {
+        Value::String(text) => text.clone(),
+        other => other.to_string(),
+    }
+}
+
+fn record_mode_value(input: &str) -> &'static str {
+    match input.to_ascii_lowercase().as_str() {
+        "normal" | "record" => record_mode::NORMAL,
+        "timelapse" | "time-lapse" | "record_timelapse" => record_mode::TIMELAPSE,
+        "photo" | "record_photo" => record_mode::PHOTO,
+        "loop" | "record_loop" => record_mode::LOOP,
+        "slow" | "slow-motion" | "record_slow_motion" => record_mode::SLOW_MOTION,
+        _ => record_mode::NORMAL,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn collects_flat_settings_array() {
+        let value = json!([
+            {"model": "Z18"},
+            {"serial_number": "ABC"},
+            {"battery": 87}
+        ]);
+        let mut settings = BTreeMap::new();
+        collect_settings(&value, &mut settings);
+        assert_eq!(settings.get("model").unwrap(), "Z18");
+        assert_eq!(settings.get("battery").unwrap(), "87");
+    }
+}

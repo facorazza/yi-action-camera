@@ -1,0 +1,30 @@
+[package]
+name = "yi_cam_core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Protocol core for the YI action camera client"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+uniffi.workspace = true
+uniffi-bindgen-kotlin-jni-runtime.workspace = true
+bytes.workspace = true
+futures-util.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+urlencoding.workspace = true
+
+[build-dependencies]
+uniffi-bindgen-kotlin-jni.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["fs", "io-util", "macros", "net", "rt-multi-thread", "time", "test-util"] }

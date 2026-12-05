@@ -1,0 +1,38 @@
+# Development image for reverse engineering + Rust implementation.
+# Build with Podman:
+#   podman build -t yi-cam-dev .devcontainer
+#
+# The APK is never executed here. JADX/apktool are only used on a copy of the APK
+# inside the container or a mounted workspace.
+
+FROM rust:1-bookworm
+
+ARG JADX_VERSION=1.5.7
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        ca-certificates \
+        curl \
+        file \
+        binutils \
+        git \
+        openjdk-17-jre-headless \
+        unzip \
+        apktool \
+    && rm -rf /var/lib/apt/lists/*
+
+# Pin JADX so analysis results stay reproducible.
+RUN curl -fsSL -o /tmp/jadx.zip \
+        "https://github.com/skylot/jadx/releases/download/v${JADX_VERSION}/jadx-${JADX_VERSION}.zip" \
+    && unzip -q /tmp/jadx.zip -d /opt/jadx \
+    && ln -sf /opt/jadx/bin/jadx /usr/local/bin/jadx \
+    && ln -sf /opt/jadx/bin/jadx-gui /usr/local/bin/jadx-gui \
+    && rm -f /tmp/jadx.zip
+
+RUN rustup component add rustfmt clippy
+
+WORKDIR /workspaces/yi-action-camera
+
+CMD ["sleep", "infinity"]

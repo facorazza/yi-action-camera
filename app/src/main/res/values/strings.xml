@@ -1,0 +1,20 @@
+<resources>
+    <string name="app_name">YI Cam</string>
+
+    <string name="camera_address">Camera address</string>
+    <string name="camera_address_hint">192.168.42.1</string>
+    <string name="control_port">Control port</string>
+    <string name="control_port_hint">7878</string>
+
+    <string name="connect">Connect</string>
+    <string name="read_info">Read info</string>
+    <string name="take_photo">Take photo</string>
+    <string name="record_start">Start recording</string>
+    <string name="record_stop">Stop recording</string>
+    <string name="list_media">List media</string>
+    <string name="download_thumbnail">Download first thumbnail</string>
+    <string name="download_original">Download first file</string>
+    <string name="preview">Copy preview URL</string>
+
+    <string name="hint_disconnected">Join the camera\'s Wi-Fi, then tap Connect.</string>
+</resources>

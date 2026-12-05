@@ -1,0 +1,7 @@
+[toolchain]
+# Track stable; bump the MSRV in Cargo.toml deliberately, never implicitly.
+channel = "stable"
+components = ["rustfmt", "clippy"]
+# The Android build needs these; listing them here keeps local `cargo ndk` and
+# CI installing the same targets.
+targets = ["aarch64-linux-android", "x86_64-linux-android"]

@@ -1,0 +1,5 @@
+# The app supports Android 8 (API 26) and newer. `java_8_compatible` makes the
+# generated bindings use UniFFI's built-in phantom-reference cleaner instead of
+# `java.lang.ref.Cleaner` (API 33) and `Reference.reachabilityFence` (API 28).
+[bindings.kotlin]
+java_8_compatible = true

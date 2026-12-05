@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The camera protocol is plaintext by design: control on TCP/7878, files on
+  HTTP/80, preview on RTSP/554. There is no TLS endpoint to pin and the app
+  never talks to the internet, so cleartext is permitted here.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

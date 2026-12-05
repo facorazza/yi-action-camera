@@ -1,0 +1,23 @@
+{
+  "name": "YI Action Camera (Rust + RE tools)",
+  "build": {
+    "dockerfile": "Containerfile",
+    "context": ".."
+  },
+  "workspaceFolder": "/workspaces/${localWorkspaceFolderBasename}",
+  "remoteUser": "root",
+  "postCreateCommand": "cargo fetch || true",
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "rust-lang.rust-analyzer",
+        "tamasfe.even-better-toml",
+        "vadimcn.vscode-lldb"
+      ]
+    }
+  },
+  "mounts": [
+    "type=volume,source=yi-cam-cargo-registry,target=/usr/local/cargo/registry",
+    "type=volume,source=yi-cam-cargo-git,target=/usr/local/cargo/git"
+  ]
+}
