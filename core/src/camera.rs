@@ -320,6 +320,9 @@ impl Camera {
                 continue;
             };
             for (name, value) in object {
+                if media::is_derived_sidecar(name) {
+                    continue;
+                }
                 let (size, date) = media::parse_file_value(&value_to_string(value));
                 entries.push(MediaEntry {
                     dir: path.trim_end_matches('/').to_string(),

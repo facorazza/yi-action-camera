@@ -10,6 +10,14 @@ use crate::error::Result;
 
 pub const CAMERA_DCIM: &str = "/tmp/fuse_d/DCIM/";
 
+/// Files the camera stores next to real media but that should not appear as
+/// separate gallery entries: video thumbnails (`.THM`) and the low-bitrate
+/// `_thm.mp4` sidecar written alongside recordings.
+pub fn is_derived_sidecar(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    lower.ends_with(".thm") || lower.ends_with("_thm.mp4")
+}
+
 /// Build the `param` for `msg_id 1282`.
 ///
 /// The camera firmware does not take a plain path here: the Android app sends
@@ -224,6 +232,15 @@ mod tests {
             parse_file_value("1234|2020-08-01 12:00:00"),
             (1234, Some("2020-08-01 12:00:00".to_string()))
         );
+    }
+
+    #[test]
+    fn hides_derived_sidecars() {
+        assert!(is_derived_sidecar("YDXJ0353.THM"));
+        assert!(is_derived_sidecar("YDXJ0353_thm.mp4"));
+        assert!(is_derived_sidecar("YDXJ0353_thm.MP4"));
+        assert!(!is_derived_sidecar("YDXJ0353.mp4"));
+        assert!(!is_derived_sidecar("QUICK_YDXJ0353.mp4"));
     }
 
     #[test]

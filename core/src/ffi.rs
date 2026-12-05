@@ -82,8 +82,10 @@ pub struct MediaItem {
     pub kind: String,
     /// Direct HTTP URL for the original file.
     pub url: String,
-    /// HTTP URL for a photo `thumb` or the video `.THM` sidecar.
+    /// Small grid thumbnail: a photo `thumb` or the video `.THM` sidecar.
     pub thumbnail_url: String,
+    /// Larger detail image: a photo `screen` or the video `.THM` sidecar.
+    pub screen_url: String,
 }
 
 /// A live camera session.
@@ -243,6 +245,7 @@ impl CameraClient {
                 .map_err(CameraError::from)?;
         }
         let serial = camera.serial_number().map(str::to_string);
+        let signed = media::uses_signed_media_urls(camera.model());
         let entries = self
             .runtime
             .block_on(camera.list_all_media(limit as usize))
@@ -250,7 +253,7 @@ impl CameraClient {
 
         Ok(entries
             .into_iter()
-            .map(|entry| media_item(&self.host, serial.as_deref(), entry))
+            .map(|entry| media_item(&self.host, signed, serial.as_deref(), entry))
             .collect())
     }
 
@@ -352,16 +355,13 @@ impl CameraClient {
     }
 }
 
-fn media_item(host: &str, serial: Option<&str>, entry: MediaEntry) -> MediaItem {
+fn media_item(host: &str, signed: bool, serial: Option<&str>, entry: MediaEntry) -> MediaItem {
     let date = entry.date.clone().unwrap_or_default();
     let url = media::original_url(host, &entry.path);
-    let thumbnail_url = media::thumbnail_url(
-        host,
-        &entry.path,
-        "thumb",
-        (!date.is_empty()).then_some(date.as_str()),
-        serial,
-    );
+    let query_date = (signed && !date.is_empty()).then_some(date.as_str());
+    let query_serial = if signed { serial } else { None };
+    let thumbnail_url = media::thumbnail_url(host, &entry.path, "thumb", query_date, query_serial);
+    let screen_url = media::thumbnail_url(host, &entry.path, "screen", query_date, query_serial);
 
     MediaItem {
         name: entry.name,
@@ -371,6 +371,7 @@ fn media_item(host: &str, serial: Option<&str>, entry: MediaEntry) -> MediaItem 
         kind: entry.kind.as_str().to_string(),
         url,
         thumbnail_url,
+        screen_url,
     }
 }
 
