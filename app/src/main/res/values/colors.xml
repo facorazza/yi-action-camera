@@ -1,5 +1,19 @@
 <resources>
-    <color name="brand">#C62828</color>
-    <color name="brand_dark">#8E0000</color>
-    <color name="accent">#FFB300</color>
+    <color name="bg">#0B0C0F</color>
+    <color name="surface">#15171C</color>
+    <color name="surface_alt">#1D2027</color>
+    <color name="stroke">#2A2E37</color>
+
+    <color name="text_primary">#F4F5F7</color>
+    <color name="text_secondary">#9CA3AF</color>
+    <color name="text_tertiary">#6B7280</color>
+
+    <color name="brand">#FF3B30</color>
+    <color name="brand_dark">#B3261E</color>
+    <color name="brand_soft">#33FF3B30</color>
+    <color name="accent">#FFB020</color>
+    <color name="success">#34D399</color>
+
+    <color name="white">#FFFFFF</color>
+    <color name="black">#000000</color>
 </resources>

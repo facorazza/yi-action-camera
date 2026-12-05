@@ -17,9 +17,13 @@ object CoreHolder {
     @Volatile
     private var current: CameraClient? = null
 
-    fun connect(host: String, port: Int): CameraClient {
+    fun connect(
+        host: String,
+        port: Int,
+        timeoutSeconds: Long = TIMEOUT_SECONDS,
+    ): CameraClient {
         disconnect()
-        val client = CameraClient.connect(host, port.toUShort(), TIMEOUT_SECONDS.toULong())
+        val client = CameraClient.connect(host, port.toUShort(), timeoutSeconds.toULong())
         current = client
         return client
     }
