@@ -21,6 +21,9 @@ the camera on its access point.
 
 - Connect to the camera at `192.168.42.1:7878`; the address and port are
   remembered.
+- The connect screen shows whether the phone has Wi-Fi and opens the system
+  Wi-Fi picker. When the phone joins a network, the app automatically reconnects
+  to the last camera; the toggle can be turned off.
 - Battery percentage, free SD space, and the current camera state.
 - Switch between **Photo** and **Video** modes.
 - Shutter with a recording timer; the gallery refreshes when the file lands.
@@ -108,6 +111,8 @@ hold the session at a time. Closing the app ends the session.
   exposed in the Android UI.
 - Session tokens, serial numbers, and Wi-Fi passwords are never logged or
   persisted. `settings` output is for your own camera, not telemetry.
+- Wi-Fi detection reads only the network transport type. The app never reads
+  the SSID and does not request location or nearby-devices permission.
 - The APK in the repository root is the untrusted original used for
   reverse-engineering; it is never built or executed by this project.
 

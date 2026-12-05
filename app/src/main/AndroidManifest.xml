@@ -3,11 +3,13 @@
 
     <!--
       The camera speaks plaintext JSON/HTTP/RTSP on its own Wi-Fi network.
-      There is no cloud endpoint, so INTERNET is the only network permission.
-      Storage is only needed to save downloads on Android 8/9; Android 10+
-      goes through MediaStore.
+      There is no cloud endpoint, so INTERNET plus the normal
+      ACCESS_NETWORK_STATE permission (used only to detect whether Wi-Fi is
+      up) are the only network permissions. Storage is only needed to save
+      downloads on Android 8/9; Android 10+ goes through MediaStore.
     -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="28" />

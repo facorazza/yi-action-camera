@@ -8,6 +8,12 @@
     <string name="control_port_hint">7878</string>
     <string name="connect">Connect</string>
     <string name="connect_hint">Join the camera\'s Wi-Fi, then connect. Default: 192.168.42.1 · No cloud, no account.</string>
+    <string name="network_checking">Checking Wi-Fi…</string>
+    <string name="network_wifi_ready">Wi-Fi connected.</string>
+    <string name="network_wifi_off">Not on Wi-Fi. Join the camera\'s network (usually YI_…).</string>
+    <string name="open_wifi_settings">Open Wi-Fi settings</string>
+    <string name="auto_connect">Connect automatically on Wi-Fi</string>
+    <string name="wifi_settings_failed">No app can open Wi-Fi settings.</string>
     <string name="connecting">Connecting…</string>
     <string name="disconnected">Disconnected</string>
     <string name="change_connection">Change the address, reconnect, or disconnect.</string>

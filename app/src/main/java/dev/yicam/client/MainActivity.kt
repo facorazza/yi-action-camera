@@ -10,14 +10,20 @@ import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.provider.Settings
 import android.view.View
 import android.view.Window
 import android.view.WindowManager
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.ImageView
@@ -32,6 +38,7 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.CopyOnWriteArraySet
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -67,6 +74,8 @@ class MainActivity : Activity() {
     private lateinit var connectButton: Button
     private lateinit var connectStatus: TextView
     private lateinit var connectProgress: ProgressBar
+    private lateinit var networkStatus: TextView
+    private lateinit var autoConnectCheck: CheckBox
 
     // Live screen
     private lateinit var liveScreen: View
@@ -142,19 +151,34 @@ class MainActivity : Activity() {
     private var wifiPrefilled = false
     private var clockSyncedAt: Long? = null
 
+    // Wi-Fi/auto-connect state
+    private lateinit var connectivity: ConnectivityManager
+    private var wifiAvailable = false
+    private var autoConnectEnabled = true
+    private var autoConnectSuppressed = false
+    private var lastAutoAttemptAt = 0L
+    private val wifiNetworks = CopyOnWriteArraySet<Network>()
+    private var wifiCallback: ConnectivityManager.NetworkCallback? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         thumbnailLoader = ThumbnailLoader(this)
+        connectivity = getSystemService(ConnectivityManager::class.java)
+        autoConnectEnabled = prefs.getBoolean(KEY_AUTO_CONNECT, true)
 
         bindViews()
+        autoConnectCheck.isChecked = autoConnectEnabled
         applyInsets()
         wireActions()
         updateNav()
         updateActionUi()
         showClockStatus()
+        registerWifiCallback()
+        refreshWifiState()
+        updateNetworkUi()
 
         val version = runCatching {
             packageManager.getPackageInfo(packageName, 0).versionName
@@ -167,7 +191,10 @@ class MainActivity : Activity() {
             hostField.setText(savedHost)
             val savedPort = prefs.getInt(KEY_PORT, CoreHolder.DEFAULT_PORT)
             portField.setText(savedPort.toString())
-            connect(savedHost, savedPort, auto = true)
+            showConnect()
+            // Only retry over Wi-Fi; a camera address on mobile data would
+            // just burn the connect timeout.
+            maybeAutoConnect()
         } else {
             hostField.setText(CoreHolder.DEFAULT_HOST)
             portField.setText(CoreHolder.DEFAULT_PORT.toString())
@@ -176,6 +203,11 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        wifiCallback?.let { callback ->
+            runCatching { connectivity.unregisterNetworkCallback(callback) }
+        }
+        wifiCallback = null
+        wifiNetworks.clear()
         recordTicker?.cancel()
         statusJob?.cancel()
         thumbnailLoader.shutdown()
@@ -222,6 +254,8 @@ class MainActivity : Activity() {
         connectButton = findViewById(R.id.connectButton)
         connectStatus = findViewById(R.id.connectStatus)
         connectProgress = findViewById(R.id.connectProgress)
+        networkStatus = findViewById(R.id.networkStatus)
+        autoConnectCheck = findViewById(R.id.autoConnectCheck)
 
         liveScreen = findViewById(R.id.liveScreen)
         statusDot = findViewById(R.id.statusDot)
@@ -297,9 +331,19 @@ class MainActivity : Activity() {
 
     private fun wireActions() {
         connectButton.setOnClickListener {
+            autoConnectSuppressed = false
             val host = hostField.text.toString().trim().ifEmpty { CoreHolder.DEFAULT_HOST }
             val port = portField.text.toString().toIntOrNull() ?: CoreHolder.DEFAULT_PORT
             connect(host, port)
+        }
+        findViewById<Button>(R.id.openWifiSettings).setOnClickListener { openWifiSettings() }
+        autoConnectCheck.setOnCheckedChangeListener { _, checked ->
+            autoConnectEnabled = checked
+            prefs.edit().putBoolean(KEY_AUTO_CONNECT, checked).apply()
+            if (checked) {
+                autoConnectSuppressed = false
+                maybeAutoConnect()
+            }
         }
         findViewById<ImageButton>(R.id.refreshInfoButton).setOnClickListener {
             loadInfo(notify = true)
@@ -320,6 +364,7 @@ class MainActivity : Activity() {
         deleteButton.setOnClickListener { confirmDelete(selectedItems()) }
 
         findViewById<Button>(R.id.settingsReconnect).setOnClickListener {
+            autoConnectSuppressed = false
             val host = settingHost.text.toString().trim().ifEmpty { CoreHolder.DEFAULT_HOST }
             val port = settingPort.text.toString().toIntOrNull() ?: CoreHolder.DEFAULT_PORT
             hostField.setText(host)
@@ -430,10 +475,12 @@ class MainActivity : Activity() {
         connectScreen.visibility = View.VISIBLE
         statusDot.setBackgroundResource(R.drawable.bg_dot_offline)
         liveConnectionLabel.text = getString(R.string.disconnected)
+        updateNetworkUi()
     }
 
     private fun disconnect() {
         val wasRecording = recording
+        autoConnectSuppressed = true
         connected = false
         statusJob?.cancel()
         stopRecordingUi()
@@ -461,6 +508,107 @@ class MainActivity : Activity() {
         showConnect()
         connectStatus.text = getString(R.string.wifi_updated)
         scope.launch(Dispatchers.IO) { CoreHolder.disconnect() }
+    }
+
+    // ---------------------------------------------------------------------
+    // Wi-Fi and auto-connect
+    // ---------------------------------------------------------------------
+
+    private fun registerWifiCallback() {
+        val request = NetworkRequest.Builder()
+            .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+            .build()
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                wifiNetworks.add(network)
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) {
+                        return@runOnUiThread
+                    }
+                    refreshWifiState()
+                    updateNetworkUi()
+                    maybeAutoConnect()
+                }
+            }
+
+            override fun onLost(network: Network) {
+                wifiNetworks.remove(network)
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) {
+                        return@runOnUiThread
+                    }
+                    refreshWifiState()
+                    updateNetworkUi()
+                }
+            }
+        }
+        wifiCallback = callback
+        runCatching { connectivity.registerNetworkCallback(request, callback) }
+    }
+
+    private fun refreshWifiState() {
+        val activeIsWifi = runCatching {
+            connectivity.getNetworkCapabilities(connectivity.activeNetwork)
+                ?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+        }.getOrDefault(false)
+        wifiAvailable = wifiNetworks.isNotEmpty() || activeIsWifi
+    }
+
+    private fun updateNetworkUi() {
+        if (!::networkStatus.isInitialized) {
+            return
+        }
+        networkStatus.text = getString(
+            if (wifiAvailable) R.string.network_wifi_ready else R.string.network_wifi_off,
+        )
+        networkStatus.setTextColor(
+            getColor(if (wifiAvailable) R.color.success else R.color.accent),
+        )
+    }
+
+    /**
+     * Reconnect to the last camera once the phone has Wi-Fi.
+     *
+     * Only a previously saved camera is retried, so a first launch on a home
+     * network never sprays connection attempts at `192.168.42.1`.
+     */
+    private fun maybeAutoConnect() {
+        if (autoConnectSuppressed) {
+            return
+        }
+        val host = prefs.getString(KEY_HOST, null) ?: return
+        val port = prefs.getInt(KEY_PORT, CoreHolder.DEFAULT_PORT)
+        val now = SystemClock.elapsedRealtime()
+        val allowed = AutoConnectPolicy.shouldAttempt(
+            hasSavedCamera = true,
+            autoConnectEnabled = autoConnectEnabled,
+            wifiAvailable = wifiAvailable,
+            connected = connected,
+            connecting = connecting,
+            lastAttemptAt = lastAutoAttemptAt.takeIf { it > 0 },
+            now = now,
+        )
+        if (!allowed) {
+            return
+        }
+        lastAutoAttemptAt = now
+        connect(host, port, auto = true)
+    }
+
+    private fun openWifiSettings() {
+        val candidates = listOf(
+            Intent(Settings.ACTION_WIFI_SETTINGS),
+            Intent(Settings.ACTION_WIRELESS_SETTINGS),
+        )
+        for (intent in candidates) {
+            try {
+                startActivity(intent)
+                return
+            } catch (_: ActivityNotFoundException) {
+                // Try the older settings action next.
+            }
+        }
+        showToast(getString(R.string.wifi_settings_failed))
     }
 
     // ---------------------------------------------------------------------
@@ -1516,6 +1664,7 @@ class MainActivity : Activity() {
         const val PREFS = "yi-cam"
         const val KEY_HOST = "host"
         const val KEY_PORT = "port"
+        const val KEY_AUTO_CONNECT = "auto_connect"
         const val REQUEST_STORAGE = 42
 
         const val MODE_PHOTO = 0

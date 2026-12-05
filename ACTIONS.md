@@ -132,6 +132,8 @@ Acceptance: `preview` prints a working URL; `watch` shows live notifications.
 - [x] Camera Wi-Fi SSID/password update (`wifi_update` or separate writes +
       `16777224` restart) behind a warning dialog.
 - [x] Automatic camera-clock sync on connect, plus a manual action.
+- [x] Wi-Fi state on the connect screen, system Wi-Fi shortcut, and optional
+      auto-connect to the last camera when Wi-Fi appears.
 - [x] README and device screenshots in `docs/screenshots/`.
 - [ ] Add Android instrumentation/unit coverage for the shell.
 

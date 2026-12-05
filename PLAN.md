@@ -206,6 +206,13 @@ The MVP uses HTTP for thumbnails and keeps the socket path as a documented fallb
 - **Clock:** `msg_id 2`, `type: "camera_clock"`, `param: "yyyy-MM-dd HH:mm:ss"`. Synced
   automatically after connect (and manually from Settings) so filenames get correct
   timestamps.
+- **Wi-Fi detection:** the shell listens for `TRANSPORT_WIFI` networks with
+  `ConnectivityManager` and never reads the SSID, so it needs only the normal
+  `ACCESS_NETWORK_STATE` permission — no location or nearby-devices permission. It
+  opens the system Wi-Fi picker rather than changing networks itself, then retries the
+  last camera once Wi-Fi is up. Auto-connect is off the moment the user disconnects, and
+  only a previously saved camera is retried, so a first launch on a home network never
+  probes `192.168.42.1`.
 
 ## 4. Simplified Android design
 
@@ -252,6 +259,9 @@ One activity with bottom navigation, no cloud, no analytics:
 
 ```
 Connect (host:port)
+  Wi-Fi state     Wi-Fi / not on Wi-Fi, with a shortcut to system Wi-Fi settings
+  Auto-connect    optional; retries the last camera when Wi-Fi is available
+  Connect         manual connect, remembered address and port
 
 Live
   Status          connection, battery %, SD free, selected photo/video mode
