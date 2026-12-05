@@ -9,7 +9,9 @@
     <string name="connect">Connect</string>
     <string name="connect_hint">Join the camera\'s Wi-Fi, then connect. Default: 192.168.42.1 · No cloud, no account.</string>
     <string name="network_checking">Checking Wi-Fi…</string>
-    <string name="network_wifi_ready">Wi-Fi connected.</string>
+    <string name="network_wifi_ready">Wi-Fi connected. Camera network not verified.</string>
+    <string name="network_wifi_camera">Wi-Fi connected. %1$s is on this network.</string>
+    <string name="network_wifi_wrong_camera">Wi-Fi connected, but %1$s is not on this network. Join the camera\'s Wi-Fi.</string>
     <string name="network_wifi_off">Not on Wi-Fi. Join the camera\'s network (usually YI_…).</string>
     <string name="open_wifi_settings">Open Wi-Fi settings</string>
     <string name="auto_connect">Connect automatically on Wi-Fi</string>
@@ -34,11 +36,7 @@
     <string name="gallery">Gallery</string>
     <string name="no_media">No media yet</string>
     <string name="no_media_hint">Take a photo or record a clip to see it here.</string>
-    <string name="sd_free">SD free</string>
-    <string name="mode">Mode</string>
     <string name="battery">Battery</string>
-    <string name="refreshing">Refreshing…</string>
-    <string name="updated_just_now">Updated just now</string>
     <string name="capturing">Capturing photo…</string>
     <string name="photo_saved">Photo saved</string>
     <string name="saving_clip">Saving clip…</string>
@@ -60,8 +58,11 @@
     <string name="camera_refused">The camera refused the connection.</string>
 
     <string name="live_view">Live view</string>
-    <string name="live_view_hint">The camera streams RTSP at this address. Open it in a player on this phone, or use the controls below.</string>
+    <string name="connected">Connected</string>
     <string name="open_stream">Open stream</string>
+    <string name="stream_starting">Starting live view…</string>
+    <string name="stream_unavailable">Live view unavailable. Open it in another player.</string>
+    <string name="storage_free">%1$s free</string>
     <string name="no_rtsp_app">No app can open the RTSP stream.</string>
     <string name="camera_state">Camera state</string>
     <string name="live_mode_photo">Photo</string>

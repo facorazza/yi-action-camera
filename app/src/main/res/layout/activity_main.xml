@@ -251,6 +251,15 @@
                         android:textSize="12sp" />
 
                     <TextView
+                        android:id="@+id/liveSdValue"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="8dp"
+                        android:text="—"
+                        android:textColor="@color/text_tertiary"
+                        android:textSize="11sp" />
+
+                    <TextView
                         android:id="@+id/liveBatteryChip"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
@@ -265,6 +274,17 @@
                         android:text="—"
                         android:textColor="@color/text_secondary"
                         android:textSize="11sp" />
+
+                    <ImageButton
+                        android:id="@+id/refreshInfoButton"
+                        android:layout_width="34dp"
+                        android:layout_height="34dp"
+                        android:layout_marginStart="6dp"
+                        android:background="@drawable/bg_icon_button"
+                        android:contentDescription="@string/cd_refresh_info"
+                        android:padding="7dp"
+                        android:src="@drawable/ic_refresh"
+                        android:tint="@color/text_secondary" />
                 </LinearLayout>
 
                 <ScrollView
@@ -284,11 +304,19 @@
                         android:paddingBottom="22dp">
 
                         <FrameLayout
+                            android:id="@+id/streamFrame"
                             android:layout_width="match_parent"
-                            android:layout_height="238dp"
+                            android:layout_height="240dp"
                             android:background="@drawable/bg_viewfinder">
 
+                            <VideoView
+                                android:id="@+id/liveStream"
+                                android:layout_width="match_parent"
+                                android:layout_height="match_parent"
+                                android:layout_gravity="center" />
+
                             <LinearLayout
+                                android:id="@+id/streamPlaceholder"
                                 android:layout_width="match_parent"
                                 android:layout_height="match_parent"
                                 android:gravity="center"
@@ -296,38 +324,27 @@
                                 android:padding="24dp">
 
                                 <ImageView
-                                    android:layout_width="52dp"
-                                    android:layout_height="52dp"
+                                    android:layout_width="46dp"
+                                    android:layout_height="46dp"
                                     android:contentDescription="@string/live_view"
                                     android:src="@drawable/ic_live"
                                     android:tint="@color/text_tertiary" />
 
                                 <TextView
+                                    android:id="@+id/streamStatus"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:layout_marginTop="12dp"
-                                    android:letterSpacing="0.16"
-                                    android:text="@string/live_view"
-                                    android:textAllCaps="true"
-                                    android:textColor="@color/text_primary"
-                                    android:textSize="12sp"
-                                    android:textStyle="bold" />
-
-                                <TextView
-                                    android:id="@+id/liveHostLabel"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:layout_marginTop="5dp"
+                                    android:layout_marginTop="10dp"
                                     android:gravity="center"
-                                    android:text="@string/live_view_hint"
-                                    android:textColor="@color/text_tertiary"
-                                    android:textSize="11sp" />
+                                    android:text="@string/stream_starting"
+                                    android:textColor="@color/text_secondary"
+                                    android:textSize="12sp" />
 
                                 <Button
                                     android:id="@+id/openStreamButton"
                                     android:layout_width="wrap_content"
                                     android:layout_height="40dp"
-                                    android:layout_marginTop="12dp"
+                                    android:layout_marginTop="10dp"
                                     android:background="@drawable/bg_button_secondary"
                                     android:minWidth="0dp"
                                     android:minHeight="0dp"
@@ -337,7 +354,8 @@
                                     android:text="@string/open_stream"
                                     android:textAllCaps="false"
                                     android:textColor="@color/text_primary"
-                                    android:textSize="12sp" />
+                                    android:textSize="12sp"
+                                    android:visibility="gone" />
                             </LinearLayout>
 
                             <TextView
@@ -357,119 +375,6 @@
                                 android:textSize="9sp"
                                 android:textStyle="bold" />
                         </FrameLayout>
-
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="12dp"
-                            android:background="@drawable/bg_card"
-                            android:orientation="vertical"
-                            android:padding="16dp">
-
-                            <LinearLayout
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:orientation="horizontal">
-
-                                <LinearLayout
-                                    android:layout_width="0dp"
-                                    android:layout_height="wrap_content"
-                                    android:layout_weight="1"
-                                    android:orientation="vertical">
-
-                                    <TextView
-                                        android:id="@+id/liveSdValue"
-                                        android:layout_width="match_parent"
-                                        android:layout_height="wrap_content"
-                                        android:fontFamily="sans-serif-medium"
-                                        android:text="—"
-                                        android:textColor="@color/text_primary"
-                                        android:textSize="18sp" />
-
-                                    <TextView
-                                        android:layout_width="match_parent"
-                                        android:layout_height="wrap_content"
-                                        android:layout_marginTop="2dp"
-                                        android:letterSpacing="0.1"
-                                        android:text="@string/sd_free"
-                                        android:textAllCaps="true"
-                                        android:textColor="@color/text_tertiary"
-                                        android:textSize="10sp" />
-                                </LinearLayout>
-
-                                <LinearLayout
-                                    android:layout_width="0dp"
-                                    android:layout_height="wrap_content"
-                                    android:layout_weight="1"
-                                    android:orientation="vertical">
-
-                                    <TextView
-                                        android:id="@+id/liveModeValue"
-                                        android:layout_width="match_parent"
-                                        android:layout_height="wrap_content"
-                                        android:fontFamily="sans-serif-medium"
-                                        android:text="—"
-                                        android:textColor="@color/text_primary"
-                                        android:textSize="15sp" />
-
-                                    <TextView
-                                        android:layout_width="match_parent"
-                                        android:layout_height="wrap_content"
-                                        android:layout_marginTop="2dp"
-                                        android:letterSpacing="0.1"
-                                        android:text="@string/mode"
-                                        android:textAllCaps="true"
-                                        android:textColor="@color/text_tertiary"
-                                        android:textSize="10sp" />
-                                </LinearLayout>
-
-                                <LinearLayout
-                                    android:layout_width="0dp"
-                                    android:layout_height="wrap_content"
-                                    android:layout_weight="1"
-                                    android:orientation="vertical">
-
-                                    <TextView
-                                        android:id="@+id/liveBatteryValue"
-                                        android:layout_width="match_parent"
-                                        android:layout_height="wrap_content"
-                                        android:fontFamily="sans-serif-medium"
-                                        android:text="—"
-                                        android:textColor="@color/text_primary"
-                                        android:textSize="15sp" />
-
-                                    <TextView
-                                        android:layout_width="match_parent"
-                                        android:layout_height="wrap_content"
-                                        android:layout_marginTop="2dp"
-                                        android:letterSpacing="0.1"
-                                        android:text="@string/battery"
-                                        android:textAllCaps="true"
-                                        android:textColor="@color/text_tertiary"
-                                        android:textSize="10sp" />
-                                </LinearLayout>
-
-                                <ImageButton
-                                    android:id="@+id/refreshInfoButton"
-                                    android:layout_width="34dp"
-                                    android:layout_height="34dp"
-                                    android:layout_gravity="center_vertical"
-                                    android:background="@drawable/bg_icon_button"
-                                    android:contentDescription="@string/cd_refresh_info"
-                                    android:padding="7dp"
-                                    android:src="@drawable/ic_refresh"
-                                    android:tint="@color/text_secondary" />
-                            </LinearLayout>
-
-                            <TextView
-                                android:id="@+id/lastUpdated"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="9dp"
-                                android:text="@string/ready"
-                                android:textColor="@color/text_tertiary"
-                                android:textSize="11sp" />
-                        </LinearLayout>
 
                         <LinearLayout
                             android:layout_width="match_parent"

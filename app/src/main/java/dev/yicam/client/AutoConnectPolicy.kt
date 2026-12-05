@@ -15,12 +15,18 @@ internal object AutoConnectPolicy {
         hasSavedCamera: Boolean,
         autoConnectEnabled: Boolean,
         wifiAvailable: Boolean,
+        cameraOnWifiNetwork: Boolean?,
         connected: Boolean,
         connecting: Boolean,
         lastAttemptAt: Long?,
         now: Long,
     ): Boolean {
         if (!hasSavedCamera || !autoConnectEnabled || !wifiAvailable) {
+            return false
+        }
+        // `false` means the saved camera is on a different subnet; `null`
+        // means it cannot be determined (e.g. a hostname) and is allowed.
+        if (cameraOnWifiNetwork == false) {
             return false
         }
         if (connected || connecting) {

@@ -258,6 +258,14 @@ impl CameraClient {
             .map_err(CameraError::from)
     }
 
+    /// Ask the camera to start the RTSP preview (`msg_id 259`).
+    pub fn start_preview(&self) -> Result<(), CameraError> {
+        let mut camera = self.lock();
+        self.runtime
+            .block_on(camera.start_preview())
+            .map_err(CameraError::from)
+    }
+
     /// Stop recording (`msg_id 514`).
     pub fn stop_recording(&self) -> Result<(), CameraError> {
         let mut camera = self.lock();

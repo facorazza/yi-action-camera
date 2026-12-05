@@ -19,6 +19,9 @@ import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.provider.Settings
+import android.text.Editable
+import android.text.TextWatcher
+import android.util.Patterns
 import android.view.View
 import android.view.Window
 import android.view.WindowManager
@@ -31,10 +34,12 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
+import android.widget.VideoView
 import androidx.core.content.FileProvider
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import java.io.File
+import java.net.InetAddress
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -82,12 +87,13 @@ class MainActivity : Activity() {
     private lateinit var statusDot: View
     private lateinit var liveConnectionLabel: TextView
     private lateinit var liveBatteryChip: TextView
-    private lateinit var liveHostLabel: TextView
     private lateinit var liveStateChip: TextView
     private lateinit var liveSdValue: TextView
-    private lateinit var liveModeValue: TextView
-    private lateinit var liveBatteryValue: TextView
-    private lateinit var lastUpdated: TextView
+    private lateinit var liveStream: VideoView
+    private lateinit var streamFrame: View
+    private lateinit var streamPlaceholder: View
+    private lateinit var streamStatus: TextView
+    private lateinit var openStreamButton: Button
     private lateinit var modePhotoButton: Button
     private lateinit var modeVideoButton: Button
     private lateinit var actionButton: ImageButton
@@ -147,6 +153,8 @@ class MainActivity : Activity() {
     private var recordTicker: Job? = null
     private var statusJob: Job? = null
     private var currentTab = TAB_LIVE
+    private var connectedHost: String? = null
+    private var streamPrepared = false
     private var pendingDownload: (() -> Unit)? = null
     private var wifiPrefilled = false
     private var clockSyncedAt: Long? = null
@@ -202,7 +210,18 @@ class MainActivity : Activity() {
         }
     }
 
+    override fun onPause() {
+        liveStream.pause()
+        super.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        updateStreamPlayback()
+    }
+
     override fun onDestroy() {
+        liveStream.stopPlayback()
         wifiCallback?.let { callback ->
             runCatching { connectivity.unregisterNetworkCallback(callback) }
         }
@@ -261,12 +280,13 @@ class MainActivity : Activity() {
         statusDot = findViewById(R.id.statusDot)
         liveConnectionLabel = findViewById(R.id.liveConnectionLabel)
         liveBatteryChip = findViewById(R.id.liveBatteryChip)
-        liveHostLabel = findViewById(R.id.liveHostLabel)
         liveStateChip = findViewById(R.id.liveStateChip)
         liveSdValue = findViewById(R.id.liveSdValue)
-        liveModeValue = findViewById(R.id.liveModeValue)
-        liveBatteryValue = findViewById(R.id.liveBatteryValue)
-        lastUpdated = findViewById(R.id.lastUpdated)
+        liveStream = findViewById(R.id.liveStream)
+        streamFrame = findViewById(R.id.streamFrame)
+        streamPlaceholder = findViewById(R.id.streamPlaceholder)
+        streamStatus = findViewById(R.id.streamStatus)
+        openStreamButton = findViewById(R.id.openStreamButton)
         modePhotoButton = findViewById(R.id.modePhotoButton)
         modeVideoButton = findViewById(R.id.modeVideoButton)
         actionButton = findViewById(R.id.actionButton)
@@ -337,6 +357,14 @@ class MainActivity : Activity() {
             connect(host, port)
         }
         findViewById<Button>(R.id.openWifiSettings).setOnClickListener { openWifiSettings() }
+        hostField.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+
+            // The Wi-Fi hint compares this field with the current subnet.
+            override fun afterTextChanged(s: Editable?) = updateNetworkUi()
+        })
         autoConnectCheck.setOnCheckedChangeListener { _, checked ->
             autoConnectEnabled = checked
             prefs.edit().putBoolean(KEY_AUTO_CONNECT, checked).apply()
@@ -349,7 +377,7 @@ class MainActivity : Activity() {
             loadInfo(notify = true)
         }
         findViewById<ImageButton>(R.id.refreshMediaButton).setOnClickListener { loadMedia() }
-        findViewById<Button>(R.id.openStreamButton).setOnClickListener { openStream() }
+        openStreamButton.setOnClickListener { openStream() }
         modePhotoButton.setOnClickListener { selectLiveMode(MODE_PHOTO) }
         modeVideoButton.setOnClickListener { selectLiveMode(MODE_VIDEO) }
         actionButton.setOnClickListener { onActionPressed() }
@@ -395,6 +423,7 @@ class MainActivity : Activity() {
             settingPort.setText(portField.text)
             showClockStatus()
         }
+        updateStreamPlayback()
     }
 
     private fun updateNav() {
@@ -465,9 +494,10 @@ class MainActivity : Activity() {
         connectScreen.visibility = View.GONE
         mainScreen.visibility = View.VISIBLE
         statusDot.setBackgroundResource(R.drawable.bg_dot_online)
-        liveConnectionLabel.text = host
-        liveHostLabel.text = "rtsp://$host/live"
+        liveConnectionLabel.text = getString(R.string.connected)
+        connectedHost = host
         actionButton.isEnabled = true
+        startLiveStream(host)
     }
 
     private fun showConnect() {
@@ -475,6 +505,8 @@ class MainActivity : Activity() {
         connectScreen.visibility = View.VISIBLE
         statusDot.setBackgroundResource(R.drawable.bg_dot_offline)
         liveConnectionLabel.text = getString(R.string.disconnected)
+        connectedHost = null
+        stopLiveStream()
         updateNetworkUi()
     }
 
@@ -508,6 +540,85 @@ class MainActivity : Activity() {
         showConnect()
         connectStatus.text = getString(R.string.wifi_updated)
         scope.launch(Dispatchers.IO) { CoreHolder.disconnect() }
+    }
+
+    // ---------------------------------------------------------------------
+    // Live stream
+    // ---------------------------------------------------------------------
+
+    private fun startLiveStream(host: String) {
+        streamPrepared = false
+        streamPlaceholder.visibility = View.VISIBLE
+        streamStatus.text = getString(R.string.stream_starting)
+        openStreamButton.visibility = View.GONE
+
+        liveStream.setOnPreparedListener { player ->
+            streamPrepared = true
+            player.isLooping = true
+            fitStreamFrame(player.videoWidth, player.videoHeight)
+            streamPlaceholder.visibility = View.GONE
+            updateStreamPlayback()
+        }
+        liveStream.setOnErrorListener { _, _, _ ->
+            streamPrepared = false
+            streamPlaceholder.visibility = View.VISIBLE
+            streamStatus.text = getString(R.string.stream_unavailable)
+            openStreamButton.visibility = View.VISIBLE
+            true
+        }
+        liveStream.setOnCompletionListener {
+            updateStreamPlayback()
+        }
+
+        // The camera does not reliably start RTP after RTSP PLAY alone; the
+        // official flow sends `259` (preview start) first.
+        scope.launch {
+            if (!connected || connectedHost != host) {
+                return@launch
+            }
+            ioResult { CoreHolder.require().startPreview() }
+            if (!connected || connectedHost != host) {
+                return@launch
+            }
+            liveStream.setVideoURI(Uri.parse("rtsp://$host/live"))
+            liveStream.requestFocus()
+        }
+    }
+
+    /**
+     * Resize the viewfinder to the stream's aspect ratio so a 4:3 camera feed
+     * fills the width instead of sitting in wide black bars.
+     */
+    private fun fitStreamFrame(videoWidth: Int, videoHeight: Int) {
+        if (videoWidth <= 0 || videoHeight <= 0) {
+            return
+        }
+        val metrics = resources.displayMetrics
+        val width = metrics.widthPixels - (32 * metrics.density).toInt()
+        val height = (width.toLong() * videoHeight / videoWidth).toInt()
+        val clamped = height.coerceIn(
+            (160 * metrics.density).toInt(),
+            (320 * metrics.density).toInt(),
+        )
+        streamFrame.layoutParams = streamFrame.layoutParams.apply { this.height = clamped }
+    }
+
+    private fun stopLiveStream() {
+        streamPrepared = false
+        liveStream.stopPlayback()
+        streamPlaceholder.visibility = View.VISIBLE
+        streamStatus.text = getString(R.string.stream_starting)
+        openStreamButton.visibility = View.GONE
+    }
+
+    private fun updateStreamPlayback() {
+        if (!connected || currentTab != TAB_LIVE || isFinishing || isDestroyed) {
+            liveStream.pause()
+            return
+        }
+        if (streamPrepared) {
+            liveStream.start()
+        }
     }
 
     // ---------------------------------------------------------------------
@@ -558,19 +669,41 @@ class MainActivity : Activity() {
         if (!::networkStatus.isInitialized) {
             return
         }
-        networkStatus.text = getString(
-            if (wifiAvailable) R.string.network_wifi_ready else R.string.network_wifi_off,
-        )
-        networkStatus.setTextColor(
-            getColor(if (wifiAvailable) R.color.success else R.color.accent),
-        )
+        if (!wifiAvailable) {
+            networkStatus.text = getString(R.string.network_wifi_off)
+            networkStatus.setTextColor(getColor(R.color.accent))
+            return
+        }
+
+        val host = cameraAddress()
+        when (cameraOnWifiSubnet(host)) {
+            true -> {
+                networkStatus.text = getString(R.string.network_wifi_camera, host)
+                networkStatus.setTextColor(getColor(R.color.success))
+            }
+
+            false -> {
+                networkStatus.text = getString(R.string.network_wifi_wrong_camera, host)
+                networkStatus.setTextColor(getColor(R.color.accent))
+            }
+
+            // A hostname or non-IPv4 address: the subnet cannot be checked, so
+            // stay neutral instead of claiming the network is right.
+            null -> {
+                networkStatus.text = getString(R.string.network_wifi_ready)
+                networkStatus.setTextColor(getColor(R.color.text_secondary))
+            }
+        }
     }
 
     /**
-     * Reconnect to the last camera once the phone has Wi-Fi.
+     * Reconnect to the last camera once the phone is on Wi-Fi *and* the saved
+     * camera address belongs to that Wi-Fi subnet.
      *
      * Only a previously saved camera is retried, so a first launch on a home
-     * network never sprays connection attempts at `192.168.42.1`.
+     * network never sprays connection attempts at `192.168.42.1`. When the
+     * subnet cannot be determined (for example a hostname), the attempt is
+     * allowed and the normal connect error is shown.
      */
     private fun maybeAutoConnect() {
         if (autoConnectSuppressed) {
@@ -583,6 +716,7 @@ class MainActivity : Activity() {
             hasSavedCamera = true,
             autoConnectEnabled = autoConnectEnabled,
             wifiAvailable = wifiAvailable,
+            cameraOnWifiNetwork = cameraOnWifiSubnet(host),
             connected = connected,
             connecting = connecting,
             lastAttemptAt = lastAutoAttemptAt.takeIf { it > 0 },
@@ -593,6 +727,64 @@ class MainActivity : Activity() {
         }
         lastAutoAttemptAt = now
         connect(host, port, auto = true)
+    }
+
+    private fun cameraAddress(): String =
+        hostField.text.toString().trim().ifEmpty {
+            prefs.getString(KEY_HOST, CoreHolder.DEFAULT_HOST) ?: CoreHolder.DEFAULT_HOST
+        }
+
+    /**
+     * Whether the camera address is in the prefix of a connected Wi-Fi link.
+     *
+     * Returns `null` when the host is not a literal IPv4 address, because
+     * resolving a hostname on the UI thread would block and the answer would
+     * not be trustworthy before connecting anyway.
+     */
+    private fun cameraOnWifiSubnet(host: String = cameraAddress()): Boolean? {
+        if (!Patterns.IP_ADDRESS.matcher(host).matches()) {
+            return null
+        }
+        val address = runCatching { InetAddress.getByName(host) }.getOrNull()
+            ?: return null
+        if (address.address.size != 4) {
+            return null
+        }
+
+        val candidates = wifiNetworks.toMutableSet()
+        connectivity.activeNetwork?.let { active ->
+            val caps = connectivity.getNetworkCapabilities(active)
+            if (caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true) {
+                candidates.add(active)
+            }
+        }
+
+        return candidates.any { network ->
+            val link = runCatching { connectivity.getLinkProperties(network) }.getOrNull()
+            link?.linkAddresses?.any { linkAddress ->
+                sameSubnet(address, linkAddress.address, linkAddress.prefixLength)
+            } == true
+        }
+    }
+
+    private fun sameSubnet(address: InetAddress, iface: InetAddress, prefix: Int): Boolean {
+        val left = address.address
+        val right = iface.address
+        if (left.size != 4 || right.size != 4 || prefix !in 0..32) {
+            return false
+        }
+        val fullBytes = prefix / 8
+        val remainder = prefix % 8
+        for (index in 0 until fullBytes) {
+            if (left[index] != right[index]) {
+                return false
+            }
+        }
+        if (remainder == 0) {
+            return true
+        }
+        val mask = (0xFF shl (8 - remainder)) and 0xFF
+        return (left[fullBytes].toInt() and mask) == (right[fullBytes].toInt() and mask)
     }
 
     private fun openWifiSettings() {
@@ -633,9 +825,6 @@ class MainActivity : Activity() {
         if (!connected) {
             return
         }
-        if (notify) {
-            lastUpdated.text = getString(R.string.refreshing)
-        }
 
         scope.launch {
             val result = ioResult { CoreHolder.require().info() }
@@ -643,7 +832,7 @@ class MainActivity : Activity() {
                 onSuccess = { renderInfo(it) },
                 onFailure = {
                     if (notify) {
-                        lastUpdated.text = friendlyError(it)
+                        showToast(friendlyError(it))
                     }
                 },
             )
@@ -658,18 +847,13 @@ class MainActivity : Activity() {
         val battery = validBattery(info.battery)
         val batteryText = battery?.let { "$it%" } ?: "—"
         liveBatteryChip.text = batteryText
-        liveBatteryValue.text = batteryText
         infoBattery.text = batteryText
 
         liveSdValue.text = if (info.sdTotalBytes == 0UL) {
             "—"
         } else {
-            humanSize(info.sdFreeBytes)
+            getString(R.string.storage_free, humanSize(info.sdFreeBytes))
         }
-        liveModeValue.text = getString(
-            if (liveMode == MODE_PHOTO) R.string.live_mode_photo else R.string.live_mode_video,
-        )
-        lastUpdated.text = getString(R.string.updated_just_now)
 
         infoModel.text = info.model.ifBlank { "—" }
         infoFirmware.text = if (info.firmware.isBlank()) {
@@ -797,7 +981,7 @@ class MainActivity : Activity() {
     }
 
     private fun openStream() {
-        val host = liveConnectionLabel.text.toString()
+        val host = connectedHost ?: return
         try {
             startActivity(
                 Intent(Intent.ACTION_VIEW).apply {

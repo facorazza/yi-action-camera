@@ -296,6 +296,17 @@ impl Camera {
         Ok(())
     }
 
+    /// Start the RTSP preview stream (`msg_id 259`).
+    ///
+    /// The camera does not always send RTP data just because an RTSP client
+    /// issued PLAY; the official app sends this preview request first.
+    pub async fn start_preview(&mut self) -> Result<()> {
+        let mut params = Map::new();
+        params.insert("param".to_string(), json!("none_force"));
+        self.conn.request(msg::START_PREVIEW, params).await?;
+        Ok(())
+    }
+
     pub async fn stop_recording(&mut self) -> Result<()> {
         self.conn.request(msg::STOP_RECORD, Map::new()).await?;
         Ok(())
@@ -461,13 +472,15 @@ impl Camera {
     }
 }
 
-/// Extract a 0-100 battery level from a `msg_id 13` response.
+/// Extract a 0-100 charge level from a `msg_id 13` response.
 ///
-/// The firmware also uses `msg_id 13` for the adapter state (`type: adapter`,
-/// often `param: -1`), which is not a charge percentage and must be ignored.
+/// Firmware on battery sends `type: battery`; on USB power it sends
+/// `type: adapter` with the same charge level, or `param: -1` when the level is
+/// unknown. Both carry a percentage, so only the 0-100 range decides whether a
+/// frame is usable.
 pub fn battery_from_response(value: &Value) -> Option<String> {
     let kind = value.get("type").and_then(Value::as_str)?;
-    if kind != "battery" {
+    if kind != "battery" && kind != "adapter" {
         return None;
     }
     let level = value.get("param").map(value_to_string)?;
@@ -558,7 +571,11 @@ mod tests {
             battery_from_response(&json!({"msg_id": 13, "type": "battery", "param": 0})),
             Some("0".to_string())
         );
-        // Adapter state is not a percentage; -1 means "unknown".
+        // USB power reports the same level through `adapter`; -1 is "unknown".
+        assert_eq!(
+            battery_from_response(&json!({"msg_id": 13, "type": "adapter", "param": "100"})),
+            Some("100".to_string())
+        );
         assert_eq!(
             battery_from_response(&json!({"msg_id": 13, "type": "adapter", "param": "-1"})),
             None

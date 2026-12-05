@@ -168,6 +168,52 @@ async fn lists_media_even_when_root_counts_are_sizes() {
 }
 
 #[tokio::test]
+async fn starts_preview_with_none_force() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+
+    let server = tokio::spawn(async move {
+        let (mut socket, _) = listener.accept().await.unwrap();
+        let mut buffer = Vec::new();
+
+        let start = read_request(&mut socket, &mut buffer).await;
+        assert_eq!(start["msg_id"].as_u64(), Some(257));
+        socket
+            .write_all(br#"{"msg_id":257,"rval":0,"param":11}"#)
+            .await
+            .unwrap();
+
+        let preview = read_request(&mut socket, &mut buffer).await;
+        assert_eq!(preview["msg_id"].as_u64(), Some(259));
+        assert_eq!(preview["token"].as_u64(), Some(11));
+        assert_eq!(preview["param"], json!("none_force"));
+        socket
+            .write_all(br#"{"msg_id":259,"rval":0}"#)
+            .await
+            .unwrap();
+
+        let close = read_request(&mut socket, &mut buffer).await;
+        assert_eq!(close["msg_id"].as_u64(), Some(258));
+        socket
+            .write_all(br#"{"msg_id":258,"rval":0}"#)
+            .await
+            .unwrap();
+    });
+
+    let mut camera = Camera::connect(ConnectionConfig::new(
+        address.ip().to_string(),
+        address.port(),
+        Duration::from_secs(2),
+    ))
+    .await
+    .unwrap();
+
+    camera.start_preview().await.unwrap();
+    camera.close().await.unwrap();
+    server.await.unwrap();
+}
+
+#[tokio::test]
 async fn reads_battery_after_an_unsolicited_adapter_frame() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();

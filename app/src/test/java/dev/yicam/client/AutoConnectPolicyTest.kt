@@ -9,6 +9,7 @@ class AutoConnectPolicyTest {
         hasSavedCamera: Boolean = true,
         autoConnectEnabled: Boolean = true,
         wifiAvailable: Boolean = true,
+        cameraOnWifiNetwork: Boolean? = true,
         connected: Boolean = false,
         connecting: Boolean = false,
         lastAttemptAt: Long? = null,
@@ -17,6 +18,7 @@ class AutoConnectPolicyTest {
         hasSavedCamera = hasSavedCamera,
         autoConnectEnabled = autoConnectEnabled,
         wifiAvailable = wifiAvailable,
+        cameraOnWifiNetwork = cameraOnWifiNetwork,
         connected = connected,
         connecting = connecting,
         lastAttemptAt = lastAttemptAt,
@@ -26,6 +28,16 @@ class AutoConnectPolicyTest {
     @Test
     fun connectsWhenWifiIsAvailableForAKnownCamera() {
         assertTrue(attempt())
+    }
+
+    @Test
+    fun refusesAWifiNetworkThatDoesNotContainTheCamera() {
+        assertFalse(attempt(cameraOnWifiNetwork = false))
+    }
+
+    @Test
+    fun allowsAHostnameWhoseSubnetCannotBeChecked() {
+        assertTrue(attempt(cameraOnWifiNetwork = null))
     }
 
     @Test

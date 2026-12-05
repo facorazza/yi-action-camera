@@ -65,7 +65,7 @@ Classic Ambarella family (Z13/Z16/Z18/J11).
 | 4 | `LIST_DIRECTORIES` | `param: "D:"` | `listing: [{ "<NNN>MEDIA": "<count> | <date>" }]` |
 | 5 | `GET_SD_INFO` | `type: "total" | "free"` | `param` |
 | 9 | `GET_OPTIONS` | `param: <setting>` | `options: [...]` |
-| 13 | `GET_DEVICE_INFO` | — | `type: "battery"`, `param` = 0-100. Some firmware emits an unsolicited `type: "adapter"` frame first (`param -1` = unknown); that is not a charge level |
+| 13 | `GET_DEVICE_INFO` | — | `type: "battery"` on battery power, `type: "adapter"` on USB; both carry `param` = 0-100. `param -1` means the level is unknown and is ignored |
 | 15 | `GET_UPGRADE_PROGRESS` *(inferred)* | — | `param` progress |
 | 257 | `START_SESSION` | `token:0`, `param:0`, `heartbeat:1` | `param` = token |
 | 258 | `END_SESSION` | — | `rval:0` |

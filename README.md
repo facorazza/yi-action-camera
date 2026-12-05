@@ -21,13 +21,16 @@ the camera on its access point.
 
 - Connect to the camera at `192.168.42.1:7878`; the address and port are
   remembered.
-- The connect screen shows whether the phone has Wi-Fi and opens the system
-  Wi-Fi picker. When the phone joins a network, the app automatically reconnects
-  to the last camera; the toggle can be turned off.
-- Battery percentage, free SD space, and the current camera state.
+- The connect screen checks whether the saved camera address is actually on the
+  current Wi-Fi subnet (not merely that Wi-Fi is on), opens the system Wi-Fi
+  picker, and only auto-reconnects to the last camera on a matching network.
+  The toggle can be turned off.
+- Inline RTSP live view starts as soon as the app connects, sized to the
+  stream, and pauses while another tab is open. If the codec cannot be played
+  in-process, the RTSP URL (`rtsp://<host>/live`) opens in an external player.
+- Battery percentage and free SD space in the header, refreshed on demand.
 - Switch between **Photo** and **Video** modes.
 - Shutter with a recording timer; the gallery refreshes when the file lands.
-- RTSP preview URL (`rtsp://<host>/live`) with handoff to an external player.
 
 **Gallery**
 

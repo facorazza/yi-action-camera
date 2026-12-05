@@ -196,9 +196,9 @@ The MVP uses HTTP for thumbnails and keeps the socket path as a documented fallb
   same-stem sidecars (`.THM`, `.thm`, `_thm.mp4`, `_thm.MP4`, `_THM.MP4`) and ignores
   missing ones. The Android UI requires confirmation and only exposes this for user
   media; there is no format, factory reset or raw command.
-- **Battery:** `msg_id 13`. The firmware replies `type: "battery"`, `param` 0-100. Some
-  units emit an unsolicited `type: "adapter"` frame (`-1`) first, so the client probes
-  once more and ignores adapter values.
+- **Battery:** `msg_id 13`. The firmware replies `type: "battery"` on battery power and
+  `type: "adapter"` on USB; both carry `param` 0-100, so both are accepted. `param -1`
+  means the level is unknown; the client probes once more and ignores it.
 - **Wi-Fi:** newer firmware accepts `msg_id 2`, `type: "wifi_update"`,
   `param: "wifi_ssid:<ssid>,wifi_password:<password>,reboot:1"`. Older firmware needs
   separate `wifi_ssid`/`wifi_password` writes followed by `msg_id 16777224`. Both paths
@@ -208,11 +208,15 @@ The MVP uses HTTP for thumbnails and keeps the socket path as a documented fallb
   timestamps.
 - **Wi-Fi detection:** the shell listens for `TRANSPORT_WIFI` networks with
   `ConnectivityManager` and never reads the SSID, so it needs only the normal
-  `ACCESS_NETWORK_STATE` permission — no location or nearby-devices permission. It
-  opens the system Wi-Fi picker rather than changing networks itself, then retries the
-  last camera once Wi-Fi is up. Auto-connect is off the moment the user disconnects, and
-  only a previously saved camera is retried, so a first launch on a home network never
-  probes `192.168.42.1`.
+  `ACCESS_NETWORK_STATE` permission — no location or nearby-devices permission. To tell
+  the camera's AP from any other Wi-Fi it compares the saved camera IPv4 address with
+  the link addresses and prefix lengths of the connected Wi-Fi networks; the connect
+  screen says which case applies, and auto-connect only fires when the camera is on the
+  current subnet (a hostname falls back to the normal connect attempt). It opens the
+  system Wi-Fi picker rather than changing networks itself, then retries the last
+  camera once Wi-Fi is up. Auto-connect is off the moment the user disconnects, and only
+  a previously saved camera is retried, so a first launch on a home network never probes
+  `192.168.42.1`.
 
 ## 4. Simplified Android design
 
@@ -259,16 +263,16 @@ One activity with bottom navigation, no cloud, no analytics:
 
 ```
 Connect (host:port)
-  Wi-Fi state     Wi-Fi / not on Wi-Fi, with a shortcut to system Wi-Fi settings
-  Auto-connect    optional; retries the last camera when Wi-Fi is available
+  Wi-Fi state     not on Wi-Fi / camera on this subnet / camera not on this subnet,
+                  with a shortcut to system Wi-Fi settings
+  Auto-connect    optional; retries the last camera only on its subnet
   Connect         manual connect, remembered address and port
 
 Live
-  Status          connection, battery %, SD free, selected photo/video mode
-  Preview         RTSP URL and handoff to an external player
+  Header          connection state, SD free, battery %, manual refresh
+  Preview         inline RTSP player, auto-started; external player fallback
   Mode switch     Photo / Video; msg_id 2 system_mode
   Shutter         photo capture or record start/stop
-  Refresh         settings, battery and state
 
 Gallery
   Grid            newest first, first 60 entries, thumbnails + fallback icons
