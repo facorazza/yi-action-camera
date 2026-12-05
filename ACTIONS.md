@@ -121,14 +121,22 @@ Acceptance: `preview` prints a working URL; `watch` shows live notifications.
 - [x] UniFFI JNI facade: `CameraClient` with info/settings/capture/record/media.
 - [x] Regenerate bindings without committing them.
 - [x] Gradle build invokes `cargo ndk` and `bindgen` before `preBuild`.
-- [x] Single-activity Kotlin UI on `Dispatchers.IO`.
+- [x] Single-activity Kotlin UI with bottom navigation: Live, Gallery, Settings.
 - [x] Manifest: `INTERNET`, cleartext camera traffic, no backup.
 - [x] Debug APK builds with arm64-v8a + x86_64.
+- [x] Battery probe (`msg_id 13`), ignoring the adapter frame and invalid values.
+- [x] Photo/video mode switch and recording timer.
+- [x] Gallery grid, detail preview, and MediaStore download.
+- [x] Long-press multi-select, Select all, and share through `FileProvider`.
+- [x] Confirmed delete of originals plus `.THM` / `_thm.mp4` sidecars.
+- [x] Camera Wi-Fi SSID/password update (`wifi_update` or separate writes +
+      `16777224` restart) behind a warning dialog.
+- [x] Automatic camera-clock sync on connect, plus a manual action.
+- [x] README and device screenshots in `docs/screenshots/`.
 - [ ] Add Android instrumentation/unit coverage for the shell.
-- [ ] Add a launcher icon and screenshot for release.
 
 Acceptance: `./gradlew :app:assembleDebug` succeeds; APK installs and connects to a
-camera.
+camera; gallery, Wi-Fi and clock behaviour is verified on hardware.
 
 ## Phase 9 — Optional dangerous features (M7, do not enable by default)
 
@@ -148,6 +156,10 @@ are reachable from the Android UI.
 - [ ] Z18: same, including `time`/`sn` HTTP parameters.
 - [ ] J11: same; confirm HTTP-only thumbnails.
 - [ ] J22: control only; media documented as unsupported.
+- [ ] Battery probe and clock sync on each model/firmware.
+- [ ] Gallery share/delete, including sidecar handling, on each model/firmware.
+- [ ] Wi-Fi update: confirm which firmware uses `wifi_update` versus separate
+      writes + `16777224`.
 - [ ] Record the model/firmware and any deviations in `docs/protocol.md`.
 
 Acceptance: matrix is filled in; deviations are documented.
@@ -160,3 +172,5 @@ Acceptance: matrix is filled in; deviations are documented.
 2. `cargo test --workspace --locked`
 3. `./gradlew :app:assembleDebug` with `ANDROID_HOME`/`ANDROID_NDK_HOME` set.
 4. On hardware: `yi-cam info`, then `yi-cam files`, then a photo and a 10 s recording.
+5. On hardware: gallery share/delete, battery, and clock sync; run the Wi-Fi update
+   last because it restarts the access point.

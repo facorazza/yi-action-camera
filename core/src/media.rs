@@ -18,6 +18,35 @@ pub fn is_derived_sidecar(name: &str) -> bool {
     lower.ends_with(".thm") || lower.ends_with("_thm.mp4")
 }
 
+/// Paths the camera may keep next to a media file: the video/photo thumbnail
+/// (`.THM`) and the low-bitrate preview clip (`_thm.mp4`). Deleting an item
+/// should take these with it so no orphaned metadata remains.
+///
+/// The camera filesystem is case-sensitive and firmware variants disagree on
+/// the extension case, so both spellings are returned. Callers ignore missing
+/// candidates.
+pub fn sidecar_candidates(path: &str) -> Vec<String> {
+    let (directory, name) = match path.rsplit_once('/') {
+        Some((directory, name)) => (directory, name),
+        None => ("", path),
+    };
+    let stem = name.rsplit_once('.').map_or(name, |(stem, _)| stem);
+    let prefix = if directory.is_empty() {
+        String::new()
+    } else {
+        format!("{directory}/")
+    };
+
+    let mut candidates = Vec::new();
+    for suffix in [".THM", ".thm", "_thm.mp4", "_thm.MP4", "_THM.MP4"] {
+        let candidate = format!("{prefix}{stem}{suffix}");
+        if candidate != path && !candidates.contains(&candidate) {
+            candidates.push(candidate);
+        }
+    }
+    candidates
+}
+
 /// Build the `param` for `msg_id 1282`.
 ///
 /// The camera firmware does not take a plain path here: the Android app sends
@@ -241,6 +270,30 @@ mod tests {
         assert!(is_derived_sidecar("YDXJ0353_thm.MP4"));
         assert!(!is_derived_sidecar("YDXJ0353.mp4"));
         assert!(!is_derived_sidecar("QUICK_YDXJ0353.mp4"));
+    }
+
+    #[test]
+    fn derives_sidecar_paths_for_deletion() {
+        assert_eq!(
+            sidecar_candidates("/tmp/fuse_d/DCIM/100MEDIA/YDXJ0353.MP4"),
+            vec![
+                "/tmp/fuse_d/DCIM/100MEDIA/YDXJ0353.THM".to_string(),
+                "/tmp/fuse_d/DCIM/100MEDIA/YDXJ0353.thm".to_string(),
+                "/tmp/fuse_d/DCIM/100MEDIA/YDXJ0353_thm.mp4".to_string(),
+                "/tmp/fuse_d/DCIM/100MEDIA/YDXJ0353_thm.MP4".to_string(),
+                "/tmp/fuse_d/DCIM/100MEDIA/YDXJ0353_THM.MP4".to_string(),
+            ]
+        );
+        assert_eq!(
+            sidecar_candidates("/tmp/fuse_d/DCIM/100MEDIA/YDXJ0001.JPG"),
+            vec![
+                "/tmp/fuse_d/DCIM/100MEDIA/YDXJ0001.THM".to_string(),
+                "/tmp/fuse_d/DCIM/100MEDIA/YDXJ0001.thm".to_string(),
+                "/tmp/fuse_d/DCIM/100MEDIA/YDXJ0001_thm.mp4".to_string(),
+                "/tmp/fuse_d/DCIM/100MEDIA/YDXJ0001_thm.MP4".to_string(),
+                "/tmp/fuse_d/DCIM/100MEDIA/YDXJ0001_THM.MP4".to_string(),
+            ]
+        );
     }
 
     #[test]

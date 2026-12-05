@@ -139,6 +139,64 @@ impl Camera {
         self.set_setting("rec_mode", record_mode_value(mode)).await
     }
 
+    /// Write the camera clock (`camera_clock`, `yyyy-MM-dd HH:mm:ss`). The
+    /// Android shell formats the phone's local time and calls this on connect.
+    pub async fn sync_clock(&mut self, datetime: &str) -> Result<()> {
+        let datetime = datetime.trim();
+        if datetime.is_empty() {
+            return Err(Error::Other("camera clock value is empty".to_string()));
+        }
+        self.set_setting("camera_clock", datetime).await
+    }
+
+    /// Update the camera's access-point credentials.
+    ///
+    /// Firmware that exposes a `wifi_update` setting takes both values in one
+    /// `msg_id 2` request and reboots itself. Older firmware only has
+    /// `wifi_ssid`/`wifi_password`, so those are written separately and then
+    /// `16777224` restarts the access point.
+    pub async fn set_wifi_credentials(&mut self, ssid: &str, password: &str) -> Result<()> {
+        validate_wifi_credentials(ssid, password)?;
+
+        if self.settings.contains_key("wifi_update") {
+            let mut params = Map::new();
+            params.insert("type".to_string(), json!("wifi_update"));
+            params.insert(
+                "param".to_string(),
+                json!(wifi_update_param(ssid, password)),
+            );
+            self.conn.request(msg::SET_SETTING, params).await?;
+            self.settings
+                .insert("wifi_ssid".to_string(), ssid.to_string());
+            self.settings
+                .insert("wifi_password".to_string(), password.to_string());
+            self.settings
+                .insert("wifi_update".to_string(), "on".to_string());
+        } else {
+            self.set_setting("wifi_ssid", ssid).await?;
+            self.set_setting("wifi_password", password).await?;
+            self.conn.request(msg::RESTART_WIFI, Map::new()).await?;
+        }
+
+        Ok(())
+    }
+
+    /// Ask the camera for adapter/battery state (`msg_id 13`).
+    ///
+    /// Some firmware pushes an unsolicited `adapter` frame before the actual
+    /// `battery` response, so a second request is made when the first frame
+    /// does not carry a level. A valid level is cached in the settings map.
+    pub async fn probe_battery(&mut self) -> Result<Option<String>> {
+        for _ in 0..2 {
+            let response = self.conn.request(msg::GET_DEVICE_INFO, Map::new()).await?;
+            if let Some(battery) = battery_from_response(&response) {
+                self.settings.insert("battery".to_string(), battery.clone());
+                return Ok(Some(battery));
+            }
+        }
+        Ok(None)
+    }
+
     pub async fn set_capture_mode(&mut self, mode: &str, option: &str) -> Result<()> {
         let mut params = Map::new();
         params.insert(
@@ -387,6 +445,56 @@ impl Camera {
         self.conn.request(msg::DELETE_FILE, params).await?;
         Ok(())
     }
+
+    /// Delete a media file and the thumbnails/sidecars stored beside it.
+    ///
+    /// The original must delete successfully; missing sidecars are ignored
+    /// because not every type has one and firmware rejects absent paths.
+    pub async fn delete_media(&mut self, path: &str) -> Result<()> {
+        self.delete_file(path).await?;
+        for sidecar in media::sidecar_candidates(path) {
+            if let Err(error) = self.delete_file(&sidecar).await {
+                tracing::debug!(path = %sidecar, %error, "sidecar delete skipped");
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Extract a 0-100 battery level from a `msg_id 13` response.
+///
+/// The firmware also uses `msg_id 13` for the adapter state (`type: adapter`,
+/// often `param: -1`), which is not a charge percentage and must be ignored.
+pub fn battery_from_response(value: &Value) -> Option<String> {
+    let kind = value.get("type").and_then(Value::as_str)?;
+    if kind != "battery" {
+        return None;
+    }
+    let level = value.get("param").map(value_to_string)?;
+    let level = level.trim().parse::<i64>().ok()?;
+    (0..=100).contains(&level).then(|| level.to_string())
+}
+
+/// Build the combined `wifi_update` parameter understood by newer firmware.
+pub fn wifi_update_param(ssid: &str, password: &str) -> String {
+    format!("wifi_ssid:{ssid},wifi_password:{password},reboot:1")
+}
+
+fn validate_wifi_credentials(ssid: &str, password: &str) -> Result<()> {
+    if ssid.trim().is_empty() {
+        return Err(Error::Other("Wi-Fi name cannot be empty".to_string()));
+    }
+    if password.is_empty() {
+        return Err(Error::Other("Wi-Fi password cannot be empty".to_string()));
+    }
+    for (label, value) in [("Wi-Fi name", ssid), ("Wi-Fi password", password)] {
+        if value.contains(',') || value.contains('\n') || value.contains('\r') {
+            return Err(Error::Other(format!(
+                "{label} cannot contain commas or newlines"
+            )));
+        }
+    }
+    Ok(())
 }
 
 fn collect_settings(value: &Value, out: &mut BTreeMap<String, String>) {
@@ -438,5 +546,47 @@ mod tests {
         collect_settings(&value, &mut settings);
         assert_eq!(settings.get("model").unwrap(), "Z18");
         assert_eq!(settings.get("battery").unwrap(), "87");
+    }
+
+    #[test]
+    fn parses_only_real_battery_levels() {
+        assert_eq!(
+            battery_from_response(&json!({"msg_id": 13, "type": "battery", "param": "87"})),
+            Some("87".to_string())
+        );
+        assert_eq!(
+            battery_from_response(&json!({"msg_id": 13, "type": "battery", "param": 0})),
+            Some("0".to_string())
+        );
+        // Adapter state is not a percentage; -1 means "unknown".
+        assert_eq!(
+            battery_from_response(&json!({"msg_id": 13, "type": "adapter", "param": "-1"})),
+            None
+        );
+        assert_eq!(
+            battery_from_response(&json!({"msg_id": 13, "type": "battery", "param": "101"})),
+            None
+        );
+        assert_eq!(
+            battery_from_response(&json!({"msg_id": 13, "type": "battery", "param": "n/a"})),
+            None
+        );
+    }
+
+    #[test]
+    fn builds_wifi_update_parameter() {
+        assert_eq!(
+            wifi_update_param("YI_CAM_1234", "secret123"),
+            "wifi_ssid:YI_CAM_1234,wifi_password:secret123,reboot:1"
+        );
+    }
+
+    #[test]
+    fn rejects_wifi_values_that_break_the_parameter_format() {
+        assert!(validate_wifi_credentials("", "secret123").is_err());
+        assert!(validate_wifi_credentials("YI_CAM", "").is_err());
+        assert!(validate_wifi_credentials("YI,CAM", "secret123").is_err());
+        assert!(validate_wifi_credentials("YI_CAM", "secret,123").is_err());
+        assert!(validate_wifi_credentials("YI_CAM", "secret123").is_ok());
     }
 }

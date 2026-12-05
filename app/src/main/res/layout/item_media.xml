@@ -48,4 +48,24 @@
         android:src="@drawable/ic_play"
         android:tint="@color/white"
         android:visibility="gone" />
+
+    <View
+        android:id="@+id/tileSelectionScrim"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@drawable/bg_selection_overlay"
+        android:visibility="gone" />
+
+    <ImageView
+        android:id="@+id/tileCheck"
+        android:layout_width="26dp"
+        android:layout_height="26dp"
+        android:layout_gravity="top|start"
+        android:layout_margin="7dp"
+        android:background="@drawable/bg_check_circle"
+        android:contentDescription="@string/cd_selected"
+        android:padding="5dp"
+        android:src="@drawable/ic_check"
+        android:tint="@color/white"
+        android:visibility="gone" />
 </FrameLayout>

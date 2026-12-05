@@ -142,6 +142,10 @@ impl CameraClient {
             .block_on(camera.refresh_settings())
             .map_err(CameraError::from)?;
 
+        // `msg_id 13` is where the classic firmware reports the charge level;
+        // failure here must not make the rest of the status unavailable.
+        let _ = self.runtime.block_on(camera.probe_battery());
+
         let app_status = self
             .runtime
             .block_on(camera.app_status())
@@ -167,7 +171,7 @@ impl CameraClient {
             model: setting("model"),
             serial_number: setting("serial_number"),
             firmware: setting("sw_version"),
-            battery: setting("battery"),
+            battery: battery_text(&setting("battery")),
             sd_card_status: setting("sd_card_status"),
             sd_total_bytes: sd_total,
             sd_free_bytes: sd_free,
@@ -208,6 +212,32 @@ impl CameraClient {
         let mut camera = self.lock();
         self.runtime
             .block_on(camera.set_system_mode(&mode))
+            .map_err(CameraError::from)
+    }
+
+    /// Write the camera clock. `datetime` is the phone's local time formatted
+    /// as `yyyy-MM-dd HH:mm:ss`.
+    pub fn sync_clock(&self, datetime: String) -> Result<(), CameraError> {
+        let mut camera = self.lock();
+        self.runtime
+            .block_on(camera.sync_clock(&datetime))
+            .map_err(CameraError::from)
+    }
+
+    /// Change the camera access point. On most firmware this reboots Wi-Fi, so
+    /// the caller must expect the control connection to drop.
+    pub fn set_wifi_credentials(&self, ssid: String, password: String) -> Result<(), CameraError> {
+        let mut camera = self.lock();
+        self.runtime
+            .block_on(camera.set_wifi_credentials(&ssid, &password))
+            .map_err(CameraError::from)
+    }
+
+    /// Delete a media file together with its thumbnails and sidecars.
+    pub fn delete_media(&self, path: String) -> Result<(), CameraError> {
+        let mut camera = self.lock();
+        self.runtime
+            .block_on(camera.delete_media(&path))
             .map_err(CameraError::from)
     }
 
@@ -372,6 +402,19 @@ fn media_item(host: &str, signed: bool, serial: Option<&str>, entry: MediaEntry)
         url,
         thumbnail_url,
         screen_url,
+    }
+}
+
+/// Keep only a real 0-100 charge level. Older builds stored the adapter's -1
+/// in the `battery` setting, which must render as unavailable, not as a value.
+fn battery_text(raw: &str) -> String {
+    let raw = raw.trim();
+    if raw.is_empty() || raw == "-1" {
+        return String::new();
+    }
+    match raw.parse::<i64>() {
+        Ok(level) if (0..=100).contains(&level) => level.to_string(),
+        _ => String::new(),
     }
 }
 

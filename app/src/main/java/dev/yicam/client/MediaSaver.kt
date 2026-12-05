@@ -47,9 +47,9 @@ object MediaSaver {
             MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
         }
         val relativePath = if (video) {
-            "${Environment.DIRECTORY_MOVIES}/YI Cam"
+            "${Environment.DIRECTORY_MOVIES}/YI Action Camera"
         } else {
-            "${Environment.DIRECTORY_DCIM}/YI Cam"
+            "${Environment.DIRECTORY_DCIM}/YI Action Camera"
         }
         val mime = if (video) "video/mp4" else "image/jpeg"
         val values = ContentValues().apply {
@@ -82,7 +82,7 @@ object MediaSaver {
         val base = Environment.getExternalStoragePublicDirectory(
             if (item.kind == "video") Environment.DIRECTORY_MOVIES else Environment.DIRECTORY_DCIM,
         )
-        val directory = File(base, "YI Cam").apply { mkdirs() }
+        val directory = File(base, "YI Action Camera").apply { mkdirs() }
         val target = uniqueFile(directory, item.name)
         source.copyTo(target, overwrite = false)
         return scan(context, target) ?: Uri.fromFile(target)

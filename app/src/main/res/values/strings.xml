@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">YI Cam</string>
+    <string name="app_name">YI Action Camera</string>
 
     <string name="tagline">Direct control for your YI action camera.</string>
     <string name="camera_address">Camera address</string>
@@ -10,14 +10,18 @@
     <string name="connect_hint">Join the camera\'s Wi-Fi, then connect. Default: 192.168.42.1 · No cloud, no account.</string>
     <string name="connecting">Connecting…</string>
     <string name="disconnected">Disconnected</string>
-    <string name="settings">Camera connection</string>
     <string name="change_connection">Change the address, reconnect, or disconnect.</string>
     <string name="reconnect">Reconnect</string>
     <string name="cancel">Cancel</string>
     <string name="disconnect">Disconnect</string>
 
+    <string name="tab_live">Live</string>
+    <string name="tab_gallery">Gallery</string>
+    <string name="tab_settings">Settings</string>
+
     <string name="capture">Capture</string>
     <string name="photo">Photo</string>
+    <string name="video">Video</string>
     <string name="record">Record</string>
     <string name="stop">Stop</string>
     <string name="ready">Ready</string>
@@ -34,26 +38,97 @@
     <string name="saving_clip">Saving clip…</string>
     <string name="clip_saved">Clip saved</string>
     <string name="recording">Recording video</string>
+    <string name="switching_mode">Switching camera mode…</string>
     <string name="downloading">Downloading…</string>
     <string name="preview_unavailable">Preview unavailable</string>
     <string name="refresh">Refresh</string>
     <string name="download">Download</string>
     <string name="open">Open</string>
     <string name="close">Close</string>
-    <string name="saved_to_dcim">Saved to DCIM/YI Cam</string>
-    <string name="saved_to_movies">Saved to Movies/YI Cam</string>
+    <string name="saved_to_dcim">Saved to DCIM/YI Action Camera</string>
+    <string name="saved_to_movies">Saved to Movies/YI Action Camera</string>
     <string name="permission_needed">Storage permission is needed to save downloads.</string>
     <string name="no_app_for_file">No app can open this file.</string>
     <string name="camera_offline">No response from the camera. Check that it is on and that you are on its Wi-Fi.</string>
     <string name="camera_unreachable">Join the camera\'s Wi-Fi first.</string>
     <string name="camera_refused">The camera refused the connection.</string>
 
+    <string name="live_view">Live view</string>
+    <string name="live_view_hint">The camera streams RTSP at this address. Open it in a player on this phone, or use the controls below.</string>
+    <string name="open_stream">Open stream</string>
+    <string name="no_rtsp_app">No app can open the RTSP stream.</string>
+    <string name="camera_state">Camera state</string>
+    <string name="live_mode_photo">Photo</string>
+    <string name="live_mode_video">Video</string>
+    <string name="shutter_photo">Take photo</string>
+    <string name="shutter_record">Start recording</string>
+    <string name="shutter_stop">Stop recording</string>
+
+    <plurals name="gallery_items">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
+    <string name="selected_count">%1$d selected</string>
+    <string name="select_all">Select all</string>
+    <string name="clear_selection">Clear</string>
+    <string name="done">Done</string>
+    <string name="share">Share</string>
+    <string name="delete">Delete</string>
+    <string name="delete_title">Delete from camera?</string>
+    <string name="delete_message">Delete %1$d selected items? The originals and their thumbnails/sidecars are removed from the camera. This cannot be undone.</string>
+    <string name="delete_message_one">Delete this item? The original and its thumbnails/sidecars are removed from the camera. This cannot be undone.</string>
+    <string name="deleting">Deleting…</string>
+    <string name="deleted_count">Deleted %1$d item(s)</string>
+    <string name="delete_failed">Delete failed: %1$s</string>
+    <string name="share_preparing">Preparing share…</string>
+    <string name="share_failed">Share failed: %1$s</string>
+    <string name="no_app_for_share">No app can share these files.</string>
+    <string name="long_press_hint">Long-press a tile to select. Use Share or Delete for the whole selection.</string>
+
+    <string name="settings_title">Settings</string>
+    <string name="connection_section">Connection</string>
+    <string name="camera_wifi_section">Camera Wi-Fi</string>
+    <string name="wifi_name">Wi-Fi name (SSID)</string>
+    <string name="wifi_password">Password</string>
+    <string name="wifi_apply">Update Wi-Fi</string>
+    <string name="wifi_warning">Changing these values restarts the camera\'s Wi-Fi. This phone will disconnect; rejoin the new network and reconnect. The password is never stored by this app.</string>
+    <string name="wifi_confirm_title">Update camera Wi-Fi?</string>
+    <string name="wifi_confirm_message">The camera will restart its access point and disconnect this phone. You will need to join the new network manually.</string>
+    <string name="wifi_applying">Updating camera Wi-Fi…</string>
+    <string name="wifi_updated">Wi-Fi updated. Rejoin the camera network, then reconnect.</string>
+    <string name="wifi_failed">Wi-Fi update failed: %1$s</string>
+    <string name="wifi_values_required">Enter both a Wi-Fi name and password.</string>
+
+    <string name="clock_section">Camera clock</string>
+    <string name="clock_hint">The camera clock is set from this phone automatically when you connect.</string>
+    <string name="sync_now">Sync now</string>
+    <string name="clock_synced">Synced %1$s</string>
+    <string name="clock_not_synced">Not synced yet</string>
+    <string name="clock_syncing">Syncing…</string>
+    <string name="sync_failed">Clock sync failed: %1$s</string>
+
+    <string name="camera_info_section">Camera info</string>
+    <string name="serial_number">Serial number</string>
+    <string name="firmware">Firmware</string>
+    <string name="storage">Storage</string>
+    <string name="model">Model</string>
+    <string name="about_section">About</string>
+    <string name="about_text">Local-only client for YI action cameras. No cloud, no account, no analytics. Control traffic stays on the camera\'s own Wi-Fi.</string>
+    <string name="version_label">Version %1$s</string>
+
     <string name="cd_camera">Take a photo</string>
     <string name="cd_record">Start or stop recording</string>
-    <string name="cd_settings">Camera connection settings</string>
+    <string name="cd_settings">Settings</string>
     <string name="cd_refresh_info">Refresh camera status</string>
     <string name="cd_refresh_media">Refresh gallery</string>
     <string name="cd_play">Video</string>
     <string name="cd_back">Close</string>
     <string name="cd_download">Download file</string>
+    <string name="cd_share">Share selected media</string>
+    <string name="cd_delete">Delete selected media</string>
+    <string name="cd_live_tab">Live view</string>
+    <string name="cd_gallery_tab">Gallery</string>
+    <string name="cd_settings_tab">Settings</string>
+    <string name="cd_selected">Selected</string>
+    <string name="cd_connection">Camera connection</string>
 </resources>

@@ -65,7 +65,7 @@ Classic Ambarella family (Z13/Z16/Z18/J11).
 | 4 | `LIST_DIRECTORIES` | `param: "D:"` | `listing: [{ "<NNN>MEDIA": "<count> | <date>" }]` |
 | 5 | `GET_SD_INFO` | `type: "total" | "free"` | `param` |
 | 9 | `GET_OPTIONS` | `param: <setting>` | `options: [...]` |
-| 13 | `GET_DEVICE_INFO` *(inferred)* | — | `type`, `param`; battery path |
+| 13 | `GET_DEVICE_INFO` | — | `type: "battery"`, `param` = 0-100. Some firmware emits an unsolicited `type: "adapter"` frame first (`param -1` = unknown); that is not a charge level |
 | 15 | `GET_UPGRADE_PROGRESS` *(inferred)* | — | `param` progress |
 | 257 | `START_SESSION` | `token:0`, `param:0`, `heartbeat:1` | `param` = token |
 | 258 | `END_SESSION` | — | `rval:0` |
@@ -79,14 +79,14 @@ Classic Ambarella family (Z13/Z16/Z18/J11).
 | 770 | `TIMELAPSE_TRIGGER` | — | capture one timelapse frame |
 | 1025 | `GET_THUMBNAIL` | `type: "thumb" | "idr"`,`param: <path>` | raw bytes on the 8787 data socket |
 | 1026 | `GET_MEDIA_INFO` | `param: <path>` | `duration`, `resolution`, `size` |
-| 1281 | `DELETE_FILE` | `param: <path>` | `rval:0` |
+| 1281 | `DELETE_FILE` | `param: <path>` | `rval:0`; delete the original, then derive and delete its `.THM` / `_thm.mp4` sidecars |
 | 1282 | `LIST_FILES` | `param: <dir>`, `from`, `to` | `listing` |
 | 1283 | `SET_UPGRADE_PATH` | `param: <path>` | triggers re-list |
 | 1286 | `UPLOAD_FILE` | `md5sum`, `param`, `size`, `offset` | bytes then go over 8787 |
 | 1793 | `REAUTH` | `token`, `rval:0` | keepalive variant |
 | 16777219 | `START_FIRMWARE_UPGRADE` | `param: <path>` | **dangerous** |
 | 16777220 | `CAPTURE` | `param: "<capture mode>;<option>"` | photo/record trigger |
-| 16777224 | `RESTART_WIFI` *(inferred)* | — | after Wi-Fi settings change |
+| 16777224 | `RESTART_WIFI` | — | restarts the access point after separate `wifi_ssid` / `wifi_password` writes; the control connection drops |
 | 16777227 | `STOP_RECORD_PIV` *(inferred)* | — | alternate stop path |
 | 16777228 | `SET_CAPTURE_MODE` | `param: "<capture mode>;<option>"` | `rval -23` = mode switch rejected |
 | 16777229 | `ENTER_UPGRADE_MODE` | — | **dangerous** |
@@ -96,6 +96,49 @@ Classic Ambarella family (Z13/Z16/Z18/J11).
 | 16777242 | `FACTORY_RESET` | — | **dangerous** |
 | 16777243 | `FORMAT_SD` | — | **dangerous** |
 | 16777244 | `HEARTBEAT` | — | every ~5 s |
+
+### 4.1 Delete, Wi-Fi and clock writes
+
+**Delete.** `msg_id 1281` with the full camera path:
+
+```json
+{"msg_id":1281,"token":<t>,"param":"/tmp/fuse_d/DCIM/100MEDIA/YDXJ0353.MP4"}
+```
+
+The library keeps derived metadata beside the original. After deleting the original,
+also delete the same-stem candidates (case variants matter on the camera filesystem):
+
+```
+<stem>.THM
+<stem>.thm
+<stem>_thm.mp4
+<stem>_thm.MP4
+<stem>_THM.MP4
+```
+
+Missing sidecars are expected; their errors are ignored.
+
+**Wi-Fi update.** Firmware that reports a `wifi_update` setting takes both credentials in
+one `msg_id 2` request. The camera reboots the access point, so the control session and
+this phone's Wi-Fi connection drop:
+
+```json
+{"msg_id":2,"token":<t>,"type":"wifi_update",
+ "param":"wifi_ssid:NEW_SSID,wifi_password:NEW_PASSWORD,reboot:1"}
+```
+
+Older firmware has no `wifi_update` setting. Write `wifi_ssid` and `wifi_password` as
+separate `msg_id 2` settings, then send `msg_id 16777224` with no parameters. The client
+chooses the path from the settings snapshot and never persists the password locally.
+
+**Clock.** The camera clock is the setting `camera_clock`, written with `msg_id 2`:
+
+```json
+{"msg_id":2,"token":<t>,"type":"camera_clock","param":"2026-12-05 14:30:00"}
+```
+
+The app formats the phone's local time as `yyyy-MM-dd HH:mm:ss` and syncs automatically
+after connecting and whenever the user taps **Sync now**.
 
 ## 5. Notifications
 

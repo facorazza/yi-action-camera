@@ -1,10 +1,12 @@
 # YI Action Camera — Reverse-Engineering & Simplified Android Client
 
-Status: MVP implemented (Rust core + Kotlin shell + host CLI); hardware validation pending
+Status: gallery management, sharing, camera Wi-Fi/clock settings implemented; full
+hardware matrix still pending
 Target APK: `YI-Action-Camera_3.9.4.apk` (app package `com.xiaomi.xy.sportscamera`)
 Primary hardware family: Ambarella-based YI cameras (Z13 / Z16 / Z18 / J11)
-Out of scope for the first release: full album/editing/community features, cloud login,
-firmware flashing, the J22-specific `RPToolUtil` file protocol.
+Out of scope for the first release: cloud login, community/editing features, firmware
+flashing, format/factory-reset, raw commands in the Android UI, and the J22-specific
+`RPToolUtil` file protocol.
 
 ---
 
@@ -14,10 +16,13 @@ Build a small, auditable Android app that can talk to a YI action camera on the 
 camera Wi-Fi network and perform the useful subset of what the abandoned Android app did:
 
 1. open a control session over TCP/7878;
-2. read device settings and status;
-3. take a photo, start/stop recording, switch modes;
+2. read device settings and status, including battery percentage;
+3. take a photo, start/stop recording, switch between photo and video modes;
 4. list media, download originals, fetch thumbnails;
-5. show the RTSP preview URL.
+5. select media in bulk, share it through Android's share sheet, and delete originals
+   together with their thumbnails/sidecars after confirmation;
+6. show the RTSP preview URL and hand it to an external player;
+7. update the camera's Wi-Fi SSID/password and sync the camera clock from the phone.
 
 The app is split into a host-testable Rust core (`core/`) and a thin Kotlin shell
 (`app/`), mirroring the `oxide-launcher` layout. A small host CLI (`cli/`) uses the same
@@ -110,7 +115,8 @@ settings changed as a side effect; the app re-reads all settings when needed.
 
 Useful settings seen in the app: `model`, `serial_number`, `sw_version`, `battery`,
 `sd_card_status`, `preview_status`, `system_mode`, `capture_mode`, `rec_mode`,
-`wifi_ssid`, `wifi_password`, `video_resolution`, `video_standard`, `timelapse_video`,
+`wifi_ssid`, `wifi_password`, `wifi_update`, `camera_clock`, `video_resolution`,
+`video_standard`, `timelapse_video`,
 `timelapse_video_duration`, `slow_motion_rate`, `record_photo_time`, `loop_rec_duration`,
 `burst_capture_number`, `precise_cont_time`, `precise_selftime`, `warp_enable`.
 
@@ -184,6 +190,23 @@ The MVP uses HTTP for thumbnails and keeps the socket path as a documented fallb
 - The J22 model uses a separate file-data pool (`RPToolUtil`, default `192.168.100.1`)
   instead of the classic HTTP file server. This is explicitly out of scope.
 
+### 3.8 Destructive and configuration writes
+
+- **Delete:** `msg_id 1281`, `param: <path>`. The app deletes the original first, then
+  same-stem sidecars (`.THM`, `.thm`, `_thm.mp4`, `_thm.MP4`, `_THM.MP4`) and ignores
+  missing ones. The Android UI requires confirmation and only exposes this for user
+  media; there is no format, factory reset or raw command.
+- **Battery:** `msg_id 13`. The firmware replies `type: "battery"`, `param` 0-100. Some
+  units emit an unsolicited `type: "adapter"` frame (`-1`) first, so the client probes
+  once more and ignores adapter values.
+- **Wi-Fi:** newer firmware accepts `msg_id 2`, `type: "wifi_update"`,
+  `param: "wifi_ssid:<ssid>,wifi_password:<password>,reboot:1"`. Older firmware needs
+  separate `wifi_ssid`/`wifi_password` writes followed by `msg_id 16777224`. Both paths
+  drop the AP; the UI warns and sends the user back to the connect screen.
+- **Clock:** `msg_id 2`, `type: "camera_clock"`, `param: "yyyy-MM-dd HH:mm:ss"`. Synced
+  automatically after connect (and manually from Settings) so filenames get correct
+  timestamps.
+
 ## 4. Simplified Android design
 
 ### 4.1 Shape
@@ -223,20 +246,38 @@ request/response loop.
 - Anything dangerous is refused unless explicitly enabled, and is never exposed
   in the Android UI.
 
-### 4.3 Android surface (MVP)
+### 4.3 Android surface
 
-One activity, no cloud, no analytics:
+One activity with bottom navigation, no cloud, no analytics:
 
 ```
 Connect (host:port)
-Read info          model, serial, firmware, battery, SD, mode, SSID
-Take photo         capture mode normal; option off
-Start / Stop record
-List media         newest first, first 60 entries, HTTP URLs shown
-Download thumbnail    first listed item -> cacheDir
-Download original     first listed item -> filesDir
-Copy preview URL      rtsp://<host>/live -> clipboard
+
+Live
+  Status          connection, battery %, SD free, selected photo/video mode
+  Preview         RTSP URL and handoff to an external player
+  Mode switch     Photo / Video; msg_id 2 system_mode
+  Shutter         photo capture or record start/stop
+  Refresh         settings, battery and state
+
+Gallery
+  Grid            newest first, first 60 entries, thumbnails + fallback icons
+  Selection       long-press to select, tap toggles, Select all / Done
+  Share           download selection to cache, FileProvider + Android chooser
+  Delete          confirmation, originals plus .THM / _thm.mp4 sidecars
+  Detail          screen preview, download to MediaStore, open, share, delete
+
+Settings
+  Connection      host, port, reconnect, disconnect
+  Camera Wi-Fi    SSID and password; combined wifi_update or separate writes +
+                  16777224 restart; warns that the AP will drop
+  Camera clock    automatic sync on connect and a manual Sync now action
+  Camera info     model, firmware, serial, battery, SD space
+  About           version and local-only/privacy note
 ```
+
+`androidx.core.content.FileProvider` exposes only `cache/share/` for the duration of a
+user-initiated share; downloaded originals still go to MediaStore/public storage.
 
 ### 4.4 CLI surface (host smoke tests)
 
@@ -267,8 +308,13 @@ yi-cam [--host 192.168.42.1] [--port 7878] [--timeout 10] <command>
 - **M2 — Read-only** (done): settings, status, SD, file listing; CLI + app.
 - **M3 — Control** (done): photo, record start/stop, mode switching; app buttons.
 - **M4 — Media** (done): HTTP originals and thumbnails; CLI + app.
-- **M5 — Android shell** (done): single activity, UniFFI bindings, APK build/install.
-- **M6 — Hardware validation** (next): exercise the matrix on Z13/Z16/Z18/J11.
+- **M5 — Android shell** (done): bottom-navigation shell with Live, Gallery and Settings
+  screens; UniFFI bindings; APK build/install.
+- **M5b — Media management** (done): battery probe, bulk selection, sharing through
+  `FileProvider`, confirmed delete with sidecars, Wi-Fi credential editing and automatic
+  clock sync. Screenshots and README added.
+- **M6 — Hardware validation** (next): exercise the matrix on Z13/Z16/Z18/J11; confirm
+  battery/clock/Wi-Fi behaviour on each firmware.
 - **M7 — Optional/dangerous** (deferred): firmware upload behind an explicit gate;
   never in the Android UI.
 
@@ -290,7 +336,8 @@ join.
 5. **No integrity or replay protection.** JSON commands can be replayed; `time`/`sn` query
    parameters used by newer models are cache-busting identifiers, not signatures.
 6. **Resource exhaustion is easy.** Requests can interrupt recording, delete files, format
-   the SD card, or trigger repeated session churn.
+   the SD card, or trigger repeated session churn. The Android UI only exposes deletion of
+   user media, behind confirmation; format/factory-reset/raw stay in the CLI gates.
 7. **Stale third-party stack.** The APK bundles old FFmpeg/Live555/iJK/ExoPlayer/GMS
    components with known CVEs. Decompiling does not make them safe; do not run the app.
 8. **Privacy.** Photos/videos and Wi-Fi credentials are readable on the camera network and
@@ -323,7 +370,8 @@ join.
   `259` only starts preview.)
 - Which models require `time`/`sn` on HTTP URLs, and what happens without them?
 - Does `1025` always deliver on 8787, or do some models multiplex it on 7878?
-- Exact meaning of `260`, `769`, `16777224`, `16777242`, `16777243`; mapped by call site
-  but not yet hardware-verified.
+- Exact meaning of `260`, `769`, `16777242`, `16777243`; mapped by call site but not yet
+  hardware-verified. `16777224` is confirmed as the Wi-Fi restart path on firmware
+  without a combined `wifi_update` setting.
 - J22 (`RPToolUtil`) protocol is a separate project.
 - Behaviour when two clients hold sessions simultaneously is untested.

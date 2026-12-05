@@ -16,8 +16,9 @@ core/        Rust crate `yi_cam_core` — protocol core, host-testable
   build.rs     generates the JNI scaffolding included by lib.rs
 bindgen/     Rust binary that generates the Kotlin bindings (UniFFI JNI backend)
 cli/         host CLI `yi-cam` (hardware smoke tests and debugging)
-app/         Android shell in Kotlin (one activity, no cloud, no analytics)
-docs/        protocol.md — command map, framing, media, firmware notes
+app/         Android shell in Kotlin (bottom-nav Live/Gallery/Settings, no cloud)
+docs/        protocol.md and screenshots/ for the README
+README.md    user-facing overview, screenshots and build/run instructions
 ```
 
 The shell is deliberately thin: UI, lifecycle, permissions and
@@ -70,9 +71,16 @@ that has them; the APK is never built from the untrusted APK itself.
   contact real hardware.
 - Tests must be deterministic: no wall-clock sleeps, no dependency on the
   host's network, no ordering assumptions in the mock.
-- Dangerous operations stay out of the Android UI: no delete, format, factory
-  reset, firmware upload or raw commands. `yi-cam delete` requires `--yes`;
+- Format, factory reset, firmware upload and raw commands stay out of the
+  Android UI. Deleting user media is allowed only through the Gallery's explicit
+  confirmation flow, one original at a time with its derived sidecars; there is
+  no automatic or background deletion. `yi-cam delete` requires `--yes`;
   `yi-cam raw` requires `--dangerous` or `YI_CAM_ALLOW_RAW=1`.
+- Wi-Fi credential changes are destructive to the session: require the warning
+  dialog, never echo or persist the password, then return to the connect screen
+  because the camera restarts its AP.
+- Clock sync is a normal setting write (`camera_clock`); it runs automatically
+  after connect and from the Settings action.
 - Never log or persist session tokens, serial numbers or Wi-Fi passwords.
   `settings` output is for the user's own camera, not telemetry.
 - Cleartext HTTP/RTSP is intentional because the camera protocol has no TLS and

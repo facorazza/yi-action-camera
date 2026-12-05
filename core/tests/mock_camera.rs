@@ -9,6 +9,7 @@ use tokio::time::timeout;
 
 use yi_cam_core::camera::Camera;
 use yi_cam_core::error::Error;
+use yi_cam_core::media;
 use yi_cam_core::transport::{Connection, ConnectionConfig};
 
 async fn read_request(socket: &mut TcpStream, buffer: &mut Vec<u8>) -> Value {
@@ -162,6 +163,183 @@ async fn lists_media_even_when_root_counts_are_sizes() {
     assert_eq!(entries[0].size, 2_907_879);
     assert_eq!(entries[0].path, "/tmp/fuse_d/DCIM/100MEDIA/YDXJ0351.jpg");
 
+    camera.close().await.unwrap();
+    server.await.unwrap();
+}
+
+#[tokio::test]
+async fn reads_battery_after_an_unsolicited_adapter_frame() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+
+    let server = tokio::spawn(async move {
+        let (mut socket, _) = listener.accept().await.unwrap();
+        let mut buffer = Vec::new();
+
+        let start = read_request(&mut socket, &mut buffer).await;
+        assert_eq!(start["msg_id"].as_u64(), Some(257));
+        socket
+            .write_all(br#"{"msg_id":257,"rval":0,"param":9}"#)
+            .await
+            .unwrap();
+
+        // Some firmware pushes adapter state through `msg_id 13` before the
+        // actual battery response. The client must look past it.
+        let info = read_request(&mut socket, &mut buffer).await;
+        assert_eq!(info["msg_id"].as_u64(), Some(13));
+        socket
+            .write_all(
+                br#"{"msg_id":13,"rval":0,"type":"adapter","param":"-1"}{"msg_id":13,"rval":0,"type":"battery","param":"87"}"#,
+            )
+            .await
+            .unwrap();
+
+        // The battery frame is already buffered, so the retry request is only
+        // read by the mock before the session closes.
+        let retry = read_request(&mut socket, &mut buffer).await;
+        assert_eq!(retry["msg_id"].as_u64(), Some(13));
+
+        let close = read_request(&mut socket, &mut buffer).await;
+        assert_eq!(close["msg_id"].as_u64(), Some(258));
+        socket
+            .write_all(br#"{"msg_id":258,"rval":0}"#)
+            .await
+            .unwrap();
+    });
+
+    let mut camera = Camera::connect(ConnectionConfig::new(
+        address.ip().to_string(),
+        address.port(),
+        Duration::from_secs(2),
+    ))
+    .await
+    .unwrap();
+
+    assert_eq!(
+        camera.probe_battery().await.unwrap(),
+        Some("87".to_string())
+    );
+    assert_eq!(camera.setting("battery"), Some("87"));
+
+    camera.close().await.unwrap();
+    server.await.unwrap();
+}
+
+#[tokio::test]
+async fn deletes_media_with_its_sidecars() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let path = "/tmp/fuse_d/DCIM/100MEDIA/YDXJ0353.MP4";
+
+    let expected = media::sidecar_candidates(path);
+    let server = tokio::spawn(async move {
+        let (mut socket, _) = listener.accept().await.unwrap();
+        let mut buffer = Vec::new();
+
+        let start = read_request(&mut socket, &mut buffer).await;
+        assert_eq!(start["msg_id"].as_u64(), Some(257));
+        socket
+            .write_all(br#"{"msg_id":257,"rval":0,"param":3}"#)
+            .await
+            .unwrap();
+
+        let original = read_request(&mut socket, &mut buffer).await;
+        assert_eq!(original["msg_id"].as_u64(), Some(1281));
+        assert_eq!(original["param"], json!(path));
+        socket
+            .write_all(br#"{"msg_id":1281,"rval":0}"#)
+            .await
+            .unwrap();
+
+        for sidecar in &expected {
+            let request = read_request(&mut socket, &mut buffer).await;
+            assert_eq!(request["msg_id"].as_u64(), Some(1281));
+            assert_eq!(request["param"], json!(sidecar));
+            socket
+                .write_all(br#"{"msg_id":1281,"rval":0}"#)
+                .await
+                .unwrap();
+        }
+
+        let close = read_request(&mut socket, &mut buffer).await;
+        assert_eq!(close["msg_id"].as_u64(), Some(258));
+        socket
+            .write_all(br#"{"msg_id":258,"rval":0}"#)
+            .await
+            .unwrap();
+    });
+
+    let mut camera = Camera::connect(ConnectionConfig::new(
+        address.ip().to_string(),
+        address.port(),
+        Duration::from_secs(2),
+    ))
+    .await
+    .unwrap();
+
+    camera.delete_media(path).await.unwrap();
+    camera.close().await.unwrap();
+    server.await.unwrap();
+}
+
+#[tokio::test]
+async fn updates_wifi_with_the_combined_setting() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+
+    let server = tokio::spawn(async move {
+        let (mut socket, _) = listener.accept().await.unwrap();
+        let mut buffer = Vec::new();
+
+        let start = read_request(&mut socket, &mut buffer).await;
+        assert_eq!(start["msg_id"].as_u64(), Some(257));
+        socket
+            .write_all(br#"{"msg_id":257,"rval":0,"param":4}"#)
+            .await
+            .unwrap();
+
+        let settings = read_request(&mut socket, &mut buffer).await;
+        assert_eq!(settings["msg_id"].as_u64(), Some(3));
+        socket
+            .write_all(
+                br#"{"msg_id":3,"rval":0,"param":[{"wifi_update":"on"},{"wifi_ssid":"OLD"}]}"#,
+            )
+            .await
+            .unwrap();
+
+        let update = read_request(&mut socket, &mut buffer).await;
+        assert_eq!(update["msg_id"].as_u64(), Some(2));
+        assert_eq!(update["type"], json!("wifi_update"));
+        assert_eq!(
+            update["param"],
+            json!("wifi_ssid:NEW_SSID,wifi_password:secret123,reboot:1")
+        );
+        socket
+            .write_all(br#"{"msg_id":2,"rval":0,"type":"wifi_update"}"#)
+            .await
+            .unwrap();
+
+        let close = read_request(&mut socket, &mut buffer).await;
+        assert_eq!(close["msg_id"].as_u64(), Some(258));
+        socket
+            .write_all(br#"{"msg_id":258,"rval":0}"#)
+            .await
+            .unwrap();
+    });
+
+    let mut camera = Camera::connect(ConnectionConfig::new(
+        address.ip().to_string(),
+        address.port(),
+        Duration::from_secs(2),
+    ))
+    .await
+    .unwrap();
+
+    camera.refresh_settings().await.unwrap();
+    camera
+        .set_wifi_credentials("NEW_SSID", "secret123")
+        .await
+        .unwrap();
     camera.close().await.unwrap();
     server.await.unwrap();
 }
