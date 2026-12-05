@@ -295,6 +295,16 @@ mod tests {
             ),
             "http://192.168.42.1/DCIM/100MEDIA/YDXJ0001.jpg?type=thumb"
         );
+        assert_eq!(
+            thumbnail_url(
+                "192.168.42.1",
+                "/tmp/fuse_d/DCIM/100MEDIA/YDXJ0001.jpg",
+                "screen",
+                None,
+                None
+            ),
+            "http://192.168.42.1/DCIM/100MEDIA/YDXJ0001.jpg?type=screen"
+        );
     }
 
     #[test]
@@ -308,6 +318,16 @@ mod tests {
                 Some("ABC123")
             ),
             "http://192.168.42.1/DCIM/100MEDIA/YDXJ0002.THM?time=2020-08-01%2012%3A00%3A00&sn=ABC123"
+        );
+        assert_eq!(
+            thumbnail_url(
+                "192.168.42.1",
+                "/tmp/fuse_d/DCIM/100MEDIA/YDXJ0002.MP4",
+                "screen",
+                None,
+                None
+            ),
+            "http://192.168.42.1/DCIM/100MEDIA/YDXJ0002.THM"
         );
     }
 
