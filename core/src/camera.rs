@@ -202,23 +202,39 @@ impl Camera {
 
     /// Trigger a capture. `mode` is a user-friendly name or a raw camera string.
     pub async fn take_photo(&mut self, mode: &str, option: &str) -> Result<()> {
+        // The shutter only fires when the camera is in capture mode. The
+        // Android app reaches this state through its mode UI; the simplified
+        // client does not have one, so switch first and select the requested
+        // capture mode when it differs from the cached setting.
+        if self.setting("system_mode") != Some(system_mode::CAPTURE) {
+            self.set_system_mode(system_mode::CAPTURE).await?;
+        }
+
+        let mode_value = crate::protocol::capture_mode_value(mode);
+        if self.setting("capture_mode") != Some(mode_value) {
+            match self.set_capture_mode(mode, option).await {
+                Ok(()) => {}
+                // -23 means the firmware rejected the mode switch (for
+                // example because the camera is busy); still try the shutter,
+                // matching the Android app's fallback.
+                Err(Error::Command { rval: -23, .. }) => {}
+                Err(error) => return Err(error),
+            }
+        }
+
         let mut params = Map::new();
         params.insert(
             "param".to_string(),
-            json!(format!(
-                "{};{}",
-                crate::protocol::capture_mode_value(mode),
-                option
-            )),
+            json!(format!("{};{}", mode_value, option)),
         );
         self.conn.request(msg::CAPTURE, params).await?;
         Ok(())
     }
 
     pub async fn start_recording(&mut self) -> Result<()> {
-        let mut params = Map::new();
-        params.insert("param".to_string(), json!("none_force"));
-        self.conn.request(msg::START_RECORD, params).await?;
+        // The shutter's start path (msg 513) takes no parameters. `259` is
+        // preview start/keepalive, not record start.
+        self.conn.request(msg::START_RECORD, Map::new()).await?;
         Ok(())
     }
 
@@ -244,9 +260,17 @@ impl Camera {
     // ---------------------------------------------------------------------
 
     pub async fn list_directories(&mut self) -> Result<Vec<DirEntry>> {
+        // The media browser lists the DCIM root with 1282 as well; the simple
+        // `msg_id 4`/`D:` query is only used by the SD-card UI and does not
+        // carry the per-directory counts on every firmware.
         let mut params = Map::new();
-        params.insert("param".to_string(), json!("D:"));
-        let response = self.conn.request(msg::LIST_DIRECTORIES, params).await?;
+        params.insert(
+            "param".to_string(),
+            json!(media::list_param(media::CAMERA_DCIM)),
+        );
+        params.insert("from".to_string(), json!(0));
+        params.insert("to".to_string(), json!(1000));
+        let response = self.conn.request(msg::LIST_FILES, params).await?;
 
         let mut directories = Vec::new();
         for item in response
@@ -259,12 +283,13 @@ impl Camera {
                 continue;
             };
             for (name, value) in object {
+                let name = name.trim_end_matches('/');
                 if !media::is_media_dir(name) {
                     continue;
                 }
                 let (count, date) = media::parse_count_value(&value_to_string(value));
                 directories.push(DirEntry {
-                    name: name.clone(),
+                    name: name.to_string(),
                     path: format!("{}{name}", media::CAMERA_DCIM),
                     count,
                     date,
@@ -278,7 +303,7 @@ impl Camera {
 
     pub async fn list_dir(&mut self, path: &str, from: u32, to: u32) -> Result<Vec<MediaEntry>> {
         let mut params = Map::new();
-        params.insert("param".to_string(), json!(path));
+        params.insert("param".to_string(), json!(media::list_param(path)));
         params.insert("from".to_string(), json!(from));
         params.insert("to".to_string(), json!(to));
 
@@ -326,18 +351,25 @@ impl Camera {
 
         let mut all = Vec::new();
         for directory in self.list_directories().await? {
-            if all.len() >= limit {
-                break;
-            }
-
-            let remaining = (limit - all.len()) as u32;
-            let wanted = directory.count.min(remaining);
             let mut from = 0u32;
 
-            while from < wanted {
-                let to = (from + 499).min(wanted - 1);
+            loop {
+                if all.len() >= limit {
+                    break;
+                }
+
+                let page_size = 500u32.min((limit - all.len()) as u32);
+                let to = from + page_size - 1;
                 let mut page = self.list_dir(&directory.path, from, to).await?;
+                let received = page.len() as u32;
                 all.append(&mut page);
+
+                // The root listing reports `0 bytes` for directories instead
+                // of a file count, so only a short (or empty) page tells us
+                // that this directory is exhausted.
+                if received < page_size {
+                    break;
+                }
                 from = to + 1;
             }
         }

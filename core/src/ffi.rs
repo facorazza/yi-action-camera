@@ -218,7 +218,7 @@ impl CameraClient {
             .map_err(CameraError::from)
     }
 
-    /// Start recording (`msg_id 259`).
+    /// Start recording (`msg_id 513`).
     pub fn start_recording(&self) -> Result<(), CameraError> {
         let mut camera = self.lock();
         self.runtime
@@ -297,14 +297,17 @@ impl CameraClient {
         date: String,
         destination: String,
     ) -> Result<u64, CameraError> {
-        let serial = {
+        let (serial, signed) = {
             let mut camera = self.lock();
             if camera.serial_number().is_none() {
                 self.runtime
                     .block_on(camera.refresh_settings())
                     .map_err(CameraError::from)?;
             }
-            camera.serial_number().map(str::to_string)
+            (
+                camera.serial_number().map(str::to_string),
+                media::uses_signed_media_urls(camera.model()),
+            )
         };
 
         let date = date.trim();
@@ -312,8 +315,8 @@ impl CameraClient {
             &self.host,
             &path,
             if kind == "screen" { "screen" } else { "thumb" },
-            (!date.is_empty()).then_some(date),
-            serial.as_deref(),
+            (signed && !date.is_empty()).then_some(date),
+            if signed { serial.as_deref() } else { None },
         );
 
         self.runtime

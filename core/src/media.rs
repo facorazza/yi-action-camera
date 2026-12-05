@@ -10,6 +10,15 @@ use crate::error::Result;
 
 pub const CAMERA_DCIM: &str = "/tmp/fuse_d/DCIM/";
 
+/// Build the `param` for `msg_id 1282`.
+///
+/// The camera firmware does not take a plain path here: the Android app sends
+/// the path followed by `-D -S` (list directories and sort). Sending only the
+/// path returns an empty `listing` on the classic models.
+pub fn list_param(path: &str) -> String {
+    format!("{}/ -D -S", path.trim_end_matches('/'))
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct DirEntry {
     pub name: String,
@@ -123,6 +132,13 @@ pub fn original_url(host: &str, path: &str) -> String {
     format!("http://{host}/DCIM/{}", relative_dcim(path))
 }
 
+/// Z18/J11/J22 expect `time` and `sn` on media URLs. Other firmware treats
+/// those parameters as an unknown request and serves the original file even
+/// for `?type=thumb`, so only add them on the models that need them.
+pub fn uses_signed_media_urls(model: &str) -> bool {
+    matches!(model, "Z18" | "J11" | "J22")
+}
+
 /// Build an HTTP thumbnail URL.
 ///
 /// `kind` is `thumb` or `screen` for photos. Videos are always fetched as their
@@ -208,6 +224,16 @@ mod tests {
             parse_file_value("1234|2020-08-01 12:00:00"),
             (1234, Some("2020-08-01 12:00:00".to_string()))
         );
+    }
+
+    #[test]
+    fn signs_media_urls_only_for_models_that_need_it() {
+        for model in ["Z18", "J11", "J22"] {
+            assert!(uses_signed_media_urls(model));
+        }
+        for model in ["", "Z13", "Z16", "Z26L"] {
+            assert!(!uses_signed_media_urls(model));
+        }
     }
 
     #[test]

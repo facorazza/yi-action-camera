@@ -16,11 +16,13 @@ pub mod msg {
 
     pub const START_SESSION: u32 = 257;
     pub const END_SESSION: u32 = 258;
-    /// Record start on classic models. The app sends `param: "none_force"`.
-    pub const START_RECORD: u32 = 259;
+    /// Start preview/stream. Sent on resume and after leaving the album; it
+    /// does not start recording. The Android app sends `param: "none_force"`.
+    pub const START_PREVIEW: u32 = 259;
     pub const UNKNOWN_260: u32 = 260;
     pub const REPORT_CLIENT_IP: u32 = 261;
-
+    /// Start the normal video recording. No parameters.
+    pub const START_RECORD: u32 = 513;
     pub const STOP_RECORD: u32 = 514;
     pub const GET_RECORD_TIME: u32 = 515;
     pub const PREVIEW_EVENT: u32 = 769;

@@ -69,9 +69,10 @@ Classic Ambarella family (Z13/Z16/Z18/J11).
 | 15 | `GET_UPGRADE_PROGRESS` *(inferred)* | — | `param` progress |
 | 257 | `START_SESSION` | `token:0`, `param:0`, `heartbeat:1` | `param` = token |
 | 258 | `END_SESSION` | — | `rval:0` |
-| 259 | `START_RECORD` *(inferred)* | `param: "none_force"` | record start on classic models |
+| 259 | `START_PREVIEW` | `param: "none_force"` | preview/stream start, not record start |
 | 260 | `UNKNOWN_260` | — | used by VideoPhotoSettingActivity |
 | 261 | `REPORT_CLIENT_IP` | `type: "TCP"`, `param: <local ip>` | no-op/ack |
+| 513 | `START_RECORD` | — | starts normal video recording |
 | 514 | `STOP_RECORD` | — | stops normal video recording |
 | 515 | `GET_RECORD_TIME` | — | `param` = elapsed seconds; polled while recording |
 | 769 | `PREVIEW_EVENT` *(inferred)* | — | response handled as preview state |
@@ -166,17 +167,22 @@ Set a setting:
 
 ## 7. Media listing
 
-Directory pass:
+Directory pass. The media browser (and this client) uses `1282` with the
+`-D -S` suffix for the DCIM root; `4` with `D:` is the SD-card UI's variant:
 
 ```json
--> {"msg_id":4,"token":<t>,"param":"D:"}
-<- {"msg_id":4,"rval":0,"listing":[{"100MEDIA":"1234|2020-08-01 12:00:00"}]}
+-> {"msg_id":1282,"token":<t>,"param":"/tmp/fuse_d/DCIM/ -D -S","from":0,"to":1000}
+<- {"msg_id":1282,"rval":0,"listing":[{"100MEDIA/":"0 bytes|2020-08-01 12:00:00"}]}
 ```
+
+The value is **not** a reliable file count: firmware commonly reports
+`0 bytes` here even when the directory has files, so the client pages the
+directory until it returns a short/empty page.
 
 File pass, 500 entries per page:
 
 ```json
--> {"msg_id":1282,"token":<t>,"param":"/tmp/fuse_d/DCIM/100MEDIA","from":0,"to":499}
+-> {"msg_id":1282,"token":<t>,"param":"/tmp/fuse_d/DCIM/100MEDIA/ -D -S","from":0,"to":499}
 <- {"msg_id":1282,"rval":0,"listing":[
      {"YDXJ0001.jpg":"3456789|2020-08-01 12:00:00"},
      {"YDXJ0002.MP4":"123456789bytes|2020-08-01 12:01:00"}

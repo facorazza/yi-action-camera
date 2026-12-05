@@ -78,7 +78,7 @@ Acceptance: on hardware, `info` and `files` match the Android app's values.
 - [x] Record mode switch: `msg_id 2`, `type: rec_mode`.
 - [x] Capture mode switch: `msg_id 16777228`, `param: "<mode>;<option>"`.
 - [x] Photo: `msg_id 16777220`, `param: "<mode>;<option>"`.
-- [x] Record start: `msg_id 259`, `param: "none_force"`.
+- [x] Record start: `msg_id 513` (no parameters).
 - [x] Record stop: `msg_id 514`.
 - [x] Self-timer cancel: `16777238`; timelapse trigger: `770`.
 - [x] Wait helper for completion notifications (`photo_taken`,

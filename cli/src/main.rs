@@ -490,9 +490,26 @@ async fn thumb(
     }
 
     let (path, listing_date) = resolve_media(camera, input).await?;
-    let date = time.as_deref().or(listing_date.as_deref());
-    let serial = camera.serial_number();
-    let url = media::thumbnail_url(camera.host(), &path, kind, date, serial);
+    // Only Z18/J11/J22 accept (and need) `time`/`sn`; appending them on other
+    // models makes the camera return the original instead of a thumbnail.
+    let signed = media::uses_signed_media_urls(camera.model());
+    let date = if signed {
+        time.as_deref().or(listing_date.as_deref())
+    } else {
+        None
+    };
+    let serial = if signed {
+        camera.serial_number().map(str::to_string)
+    } else {
+        None
+    };
+    let url = media::thumbnail_url(
+        camera.host(),
+        &path,
+        kind,
+        date,
+        if signed { serial.as_deref() } else { None },
+    );
     let destination = out.unwrap_or_else(|| {
         let name = media::default_output_name(&path);
         let stem = std::path::Path::new(&name)

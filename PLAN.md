@@ -136,8 +136,9 @@ The app's shutter button maps to two different paths:
 
 - **Capture mode:** `msg_id 16777220`, `param: "<capture mode>;<option>"`.
   `16777238` cancels a running self-timer; `770` triggers one timelapse frame.
-- **Record mode:** `msg_id 259`, `param: "none_force"` starts recording;
-  `msg_id 514` stops recording. `16777227` is a separate stop path used for PIV.
+- **Record mode:** `msg_id 513` starts recording; `msg_id 514` stops recording.
+  `259` (`param: "none_force"`) is preview start/keepalive, not record start.
+  `16777227` is a separate stop path used for PIV.
 - Mode changes use `msg_id 2` (`type: "system_mode"`), `msg_id 2` (`type: "rec_mode"`),
   and `msg_id 16777228` (`param: "<capture mode>;<option>"`).
 - Completion is asynchronous. The camera emits notifications such as
@@ -317,8 +318,9 @@ join.
 
 ## 7. Open questions
 
-- Is `259` exactly "start record" on every classic model, or only Z13/Z16/Z18/J11?
-  (Observed call path is unambiguous; hardware confirmation pending.)
+- Does every classic model use `513` for record start, or do some accept `259`
+  with `none_force` as well? (Confirmed on the Z26L test unit: `513` starts,
+  `259` only starts preview.)
 - Which models require `time`/`sn` on HTTP URLs, and what happens without them?
 - Does `1025` always deliver on 8787, or do some models multiplex it on 7878?
 - Exact meaning of `260`, `769`, `16777224`, `16777242`, `16777243`; mapped by call site
