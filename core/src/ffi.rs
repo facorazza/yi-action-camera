@@ -47,6 +47,8 @@ pub struct CameraInfo {
     pub serial_number: String,
     pub firmware: String,
     pub battery: String,
+    /// Whether the camera reports USB power (`msg_id 13`, `type: "adapter"`).
+    pub charging: bool,
     pub sd_card_status: String,
     pub sd_total_bytes: u64,
     pub sd_free_bytes: u64,
@@ -172,6 +174,7 @@ impl CameraClient {
             serial_number: setting("serial_number"),
             firmware: setting("sw_version"),
             battery: battery_text(&setting("battery")),
+            charging: camera.battery_charging(),
             sd_card_status: setting("sd_card_status"),
             sd_total_bytes: sd_total,
             sd_free_bytes: sd_free,

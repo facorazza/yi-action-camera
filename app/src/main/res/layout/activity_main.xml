@@ -175,22 +175,32 @@
                         android:textColor="@color/text_secondary"
                         android:textSize="13sp" />
 
-                    <Button
+                    <LinearLayout
                         android:id="@+id/openWifiSettings"
                         android:layout_width="match_parent"
                         android:layout_height="44dp"
                         android:layout_marginTop="12dp"
                         android:background="@drawable/bg_button_secondary"
-                        android:drawableStart="@drawable/ic_wifi"
-                        android:drawablePadding="8dp"
-                        android:drawableTint="@color/text_primary"
-                        android:minWidth="0dp"
-                        android:minHeight="0dp"
-                        android:stateListAnimator="@null"
-                        android:text="@string/open_wifi_settings"
-                        android:textAllCaps="false"
-                        android:textColor="@color/text_primary"
-                        android:textSize="14sp" />
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:orientation="horizontal">
+
+                        <ImageView
+                            android:layout_width="18dp"
+                            android:layout_height="18dp"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_wifi"
+                            android:tint="@color/text_primary" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="8dp"
+                            android:text="@string/open_wifi_settings"
+                            android:textColor="@color/text_primary"
+                            android:textSize="14sp" />
+                    </LinearLayout>
                 </LinearLayout>
 
                 <TextView
@@ -287,179 +297,172 @@
                         android:tint="@color/text_secondary" />
                 </LinearLayout>
 
-                <ScrollView
+                <!-- The stream fills whatever height the button card leaves, so
+                     the picture is as large as the screen allows while staying
+                     at its native aspect ratio (letterboxed, never stretched). -->
+                <FrameLayout
+                    android:id="@+id/streamFrame"
                     android:layout_width="match_parent"
                     android:layout_height="0dp"
+                    android:layout_marginStart="16dp"
+                    android:layout_marginTop="2dp"
+                    android:layout_marginEnd="16dp"
                     android:layout_weight="1"
-                    android:clipToPadding="false"
-                    android:scrollbars="none">
+                    android:background="@drawable/bg_viewfinder">
+
+                    <VideoView
+                        android:id="@+id/liveStream"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:layout_gravity="center" />
+
+                    <LinearLayout
+                        android:id="@+id/streamPlaceholder"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:gravity="center"
+                        android:orientation="vertical"
+                        android:padding="24dp">
+
+                        <ImageView
+                            android:layout_width="46dp"
+                            android:layout_height="46dp"
+                            android:contentDescription="@string/live_view"
+                            android:src="@drawable/ic_live"
+                            android:tint="@color/text_tertiary" />
+
+                        <TextView
+                            android:id="@+id/streamStatus"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:gravity="center"
+                            android:text="@string/stream_starting"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="12sp" />
+
+                        <Button
+                            android:id="@+id/openStreamButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="40dp"
+                            android:layout_marginTop="10dp"
+                            android:background="@drawable/bg_button_secondary"
+                            android:minWidth="0dp"
+                            android:minHeight="0dp"
+                            android:paddingStart="16dp"
+                            android:paddingEnd="16dp"
+                            android:stateListAnimator="@null"
+                            android:text="@string/open_stream"
+                            android:textAllCaps="false"
+                            android:textColor="@color/text_primary"
+                            android:textSize="12sp"
+                            android:visibility="gone" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/liveStateChip"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="top|end"
+                        android:layout_margin="12dp"
+                        android:background="@drawable/bg_badge"
+                        android:paddingStart="9dp"
+                        android:paddingTop="4dp"
+                        android:paddingEnd="9dp"
+                        android:paddingBottom="4dp"
+                        android:text="IDLE"
+                        android:textAllCaps="true"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="9sp"
+                        android:textStyle="bold" />
+                </FrameLayout>
+
+                <!-- Capture controls stay pinned under the stream. -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="16dp"
+                    android:layout_marginTop="12dp"
+                    android:layout_marginEnd="16dp"
+                    android:layout_marginBottom="16dp"
+                    android:background="@drawable/bg_card"
+                    android:gravity="center_horizontal"
+                    android:orientation="vertical"
+                    android:paddingStart="16dp"
+                    android:paddingTop="16dp"
+                    android:paddingEnd="16dp"
+                    android:paddingBottom="18dp">
 
                     <LinearLayout
                         android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:paddingStart="16dp"
-                        android:paddingTop="2dp"
-                        android:paddingEnd="16dp"
-                        android:paddingBottom="22dp">
+                        android:layout_height="42dp"
+                        android:background="@drawable/bg_input"
+                        android:orientation="horizontal"
+                        android:padding="4dp">
 
-                        <FrameLayout
-                            android:id="@+id/streamFrame"
-                            android:layout_width="match_parent"
-                            android:layout_height="240dp"
-                            android:background="@drawable/bg_viewfinder">
+                        <Button
+                            android:id="@+id/modePhotoButton"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="1"
+                            android:background="@drawable/bg_segment_selected"
+                            android:minWidth="0dp"
+                            android:minHeight="0dp"
+                            android:stateListAnimator="@null"
+                            android:text="@string/live_mode_photo"
+                            android:textAllCaps="false"
+                            android:textColor="@color/text_primary"
+                            android:textSize="13sp"
+                            android:textStyle="bold" />
 
-                            <VideoView
-                                android:id="@+id/liveStream"
-                                android:layout_width="match_parent"
-                                android:layout_height="match_parent"
-                                android:layout_gravity="center" />
-
-                            <LinearLayout
-                                android:id="@+id/streamPlaceholder"
-                                android:layout_width="match_parent"
-                                android:layout_height="match_parent"
-                                android:gravity="center"
-                                android:orientation="vertical"
-                                android:padding="24dp">
-
-                                <ImageView
-                                    android:layout_width="46dp"
-                                    android:layout_height="46dp"
-                                    android:contentDescription="@string/live_view"
-                                    android:src="@drawable/ic_live"
-                                    android:tint="@color/text_tertiary" />
-
-                                <TextView
-                                    android:id="@+id/streamStatus"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:layout_marginTop="10dp"
-                                    android:gravity="center"
-                                    android:text="@string/stream_starting"
-                                    android:textColor="@color/text_secondary"
-                                    android:textSize="12sp" />
-
-                                <Button
-                                    android:id="@+id/openStreamButton"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="40dp"
-                                    android:layout_marginTop="10dp"
-                                    android:background="@drawable/bg_button_secondary"
-                                    android:minWidth="0dp"
-                                    android:minHeight="0dp"
-                                    android:paddingStart="16dp"
-                                    android:paddingEnd="16dp"
-                                    android:stateListAnimator="@null"
-                                    android:text="@string/open_stream"
-                                    android:textAllCaps="false"
-                                    android:textColor="@color/text_primary"
-                                    android:textSize="12sp"
-                                    android:visibility="gone" />
-                            </LinearLayout>
-
-                            <TextView
-                                android:id="@+id/liveStateChip"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_gravity="top|end"
-                                android:layout_margin="12dp"
-                                android:background="@drawable/bg_badge"
-                                android:paddingStart="9dp"
-                                android:paddingTop="4dp"
-                                android:paddingEnd="9dp"
-                                android:paddingBottom="4dp"
-                                android:text="IDLE"
-                                android:textAllCaps="true"
-                                android:textColor="@color/text_secondary"
-                                android:textSize="9sp"
-                                android:textStyle="bold" />
-                        </FrameLayout>
-
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="12dp"
-                            android:background="@drawable/bg_card"
-                            android:gravity="center_horizontal"
-                            android:orientation="vertical"
-                            android:paddingStart="16dp"
-                            android:paddingTop="16dp"
-                            android:paddingEnd="16dp"
-                            android:paddingBottom="18dp">
-
-                            <LinearLayout
-                                android:layout_width="match_parent"
-                                android:layout_height="42dp"
-                                android:background="@drawable/bg_input"
-                                android:orientation="horizontal"
-                                android:padding="4dp">
-
-                                <Button
-                                    android:id="@+id/modePhotoButton"
-                                    android:layout_width="0dp"
-                                    android:layout_height="match_parent"
-                                    android:layout_weight="1"
-                                    android:background="@drawable/bg_segment_selected"
-                                    android:minWidth="0dp"
-                                    android:minHeight="0dp"
-                                    android:stateListAnimator="@null"
-                                    android:text="@string/live_mode_photo"
-                                    android:textAllCaps="false"
-                                    android:textColor="@color/text_primary"
-                                    android:textSize="13sp"
-                                    android:textStyle="bold" />
-
-                                <Button
-                                    android:id="@+id/modeVideoButton"
-                                    android:layout_width="0dp"
-                                    android:layout_height="match_parent"
-                                    android:layout_weight="1"
-                                    android:background="@drawable/bg_segment_unselected"
-                                    android:minWidth="0dp"
-                                    android:minHeight="0dp"
-                                    android:stateListAnimator="@null"
-                                    android:text="@string/live_mode_video"
-                                    android:textAllCaps="false"
-                                    android:textColor="@color/text_secondary"
-                                    android:textSize="13sp" />
-                            </LinearLayout>
-
-                            <ImageButton
-                                android:id="@+id/actionButton"
-                                android:layout_width="92dp"
-                                android:layout_height="92dp"
-                                android:layout_marginTop="18dp"
-                                android:background="@drawable/bg_shutter"
-                                android:contentDescription="@string/shutter_photo"
-                                android:padding="26dp"
-                                android:src="@drawable/ic_camera"
-                                android:tint="@color/brand" />
-
-                            <TextView
-                                android:id="@+id/actionLabel"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="10dp"
-                                android:letterSpacing="0.08"
-                                android:text="@string/shutter_photo"
-                                android:textAllCaps="true"
-                                android:textColor="@color/text_primary"
-                                android:textSize="11sp"
-                                android:textStyle="bold" />
-
-                            <TextView
-                                android:id="@+id/captureHint"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="8dp"
-                                android:gravity="center"
-                                android:text="@string/ready"
-                                android:textColor="@color/text_secondary"
-                                android:textSize="12sp" />
-                        </LinearLayout>
+                        <Button
+                            android:id="@+id/modeVideoButton"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="1"
+                            android:background="@drawable/bg_segment_unselected"
+                            android:minWidth="0dp"
+                            android:minHeight="0dp"
+                            android:stateListAnimator="@null"
+                            android:text="@string/live_mode_video"
+                            android:textAllCaps="false"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="13sp" />
                     </LinearLayout>
-                </ScrollView>
+
+                    <ImageButton
+                        android:id="@+id/actionButton"
+                        android:layout_width="92dp"
+                        android:layout_height="92dp"
+                        android:layout_marginTop="18dp"
+                        android:background="@drawable/bg_shutter"
+                        android:contentDescription="@string/shutter_photo"
+                        android:padding="26dp"
+                        android:src="@drawable/ic_camera"
+                        android:tint="@color/brand" />
+
+                    <TextView
+                        android:id="@+id/actionLabel"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:letterSpacing="0.08"
+                        android:text="@string/shutter_photo"
+                        android:textAllCaps="true"
+                        android:textColor="@color/text_primary"
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/captureHint"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:gravity="center"
+                        android:text="@string/ready"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="12sp" />
+                </LinearLayout>
             </LinearLayout>
 
             <!-- GALLERY -->
@@ -643,40 +646,60 @@
                     android:paddingEnd="16dp"
                     android:visibility="gone">
 
-                    <Button
+                    <LinearLayout
                         android:id="@+id/shareButton"
                         android:layout_width="0dp"
                         android:layout_height="44dp"
                         android:layout_weight="1"
                         android:background="@drawable/bg_button_secondary"
-                        android:drawableStart="@drawable/ic_share"
-                        android:drawablePadding="8dp"
-                        android:drawableTint="@color/text_primary"
-                        android:minWidth="0dp"
-                        android:minHeight="0dp"
-                        android:stateListAnimator="@null"
-                        android:text="@string/share"
-                        android:textAllCaps="false"
-                        android:textColor="@color/text_primary"
-                        android:textSize="14sp" />
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:orientation="horizontal">
 
-                    <Button
+                        <ImageView
+                            android:layout_width="18dp"
+                            android:layout_height="18dp"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_share"
+                            android:tint="@color/text_primary" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="8dp"
+                            android:text="@string/share"
+                            android:textColor="@color/text_primary"
+                            android:textSize="14sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
                         android:id="@+id/deleteButton"
                         android:layout_width="0dp"
                         android:layout_height="44dp"
                         android:layout_marginStart="10dp"
                         android:layout_weight="1"
                         android:background="@drawable/bg_button_secondary"
-                        android:drawableStart="@drawable/ic_delete"
-                        android:drawablePadding="8dp"
-                        android:drawableTint="@color/brand"
-                        android:minWidth="0dp"
-                        android:minHeight="0dp"
-                        android:stateListAnimator="@null"
-                        android:text="@string/delete"
-                        android:textAllCaps="false"
-                        android:textColor="@color/brand"
-                        android:textSize="14sp" />
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:orientation="horizontal">
+
+                        <ImageView
+                            android:layout_width="18dp"
+                            android:layout_height="18dp"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_delete"
+                            android:tint="@color/brand" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="8dp"
+                            android:text="@string/delete"
+                            android:textColor="@color/brand"
+                            android:textSize="14sp" />
+                    </LinearLayout>
                 </LinearLayout>
             </LinearLayout>
 

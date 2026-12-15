@@ -8,6 +8,7 @@ import android.content.ClipData
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.net.ConnectivityManager
@@ -90,7 +91,6 @@ class MainActivity : Activity() {
     private lateinit var liveStateChip: TextView
     private lateinit var liveSdValue: TextView
     private lateinit var liveStream: VideoView
-    private lateinit var streamFrame: View
     private lateinit var streamPlaceholder: View
     private lateinit var streamStatus: TextView
     private lateinit var openStreamButton: Button
@@ -111,8 +111,8 @@ class MainActivity : Activity() {
     private lateinit var emptyGallery: View
     private lateinit var galleryProgress: ProgressBar
     private lateinit var galleryActions: View
-    private lateinit var shareButton: Button
-    private lateinit var deleteButton: Button
+    private lateinit var shareButton: LinearLayout
+    private lateinit var deleteButton: LinearLayout
 
     // Settings screen
     private lateinit var settingsScreen: View
@@ -158,6 +158,8 @@ class MainActivity : Activity() {
     private var pendingDownload: (() -> Unit)? = null
     private var wifiPrefilled = false
     private var clockSyncedAt: Long? = null
+    private var cameraStateAdopted = false
+    private var vpnWatchJob: Job? = null
 
     // Wi-Fi/auto-connect state
     private lateinit var connectivity: ConnectivityManager
@@ -185,6 +187,7 @@ class MainActivity : Activity() {
         updateActionUi()
         showClockStatus()
         registerWifiCallback()
+        startVpnWatch()
         refreshWifiState()
         updateNetworkUi()
 
@@ -217,6 +220,8 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        refreshWifiState()
+        updateNetworkUi()
         updateStreamPlayback()
     }
 
@@ -283,7 +288,6 @@ class MainActivity : Activity() {
         liveStateChip = findViewById(R.id.liveStateChip)
         liveSdValue = findViewById(R.id.liveSdValue)
         liveStream = findViewById(R.id.liveStream)
-        streamFrame = findViewById(R.id.streamFrame)
         streamPlaceholder = findViewById(R.id.streamPlaceholder)
         streamStatus = findViewById(R.id.streamStatus)
         openStreamButton = findViewById(R.id.openStreamButton)
@@ -356,7 +360,7 @@ class MainActivity : Activity() {
             val port = portField.text.toString().toIntOrNull() ?: CoreHolder.DEFAULT_PORT
             connect(host, port)
         }
-        findViewById<Button>(R.id.openWifiSettings).setOnClickListener { openWifiSettings() }
+        findViewById<LinearLayout>(R.id.openWifiSettings).setOnClickListener { openWifiSettings() }
         hostField.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
 
@@ -476,6 +480,7 @@ class MainActivity : Activity() {
                     showMain(host)
                     selectTab(TAB_LIVE)
                     wifiPrefilled = false
+                    cameraStateAdopted = false
                     loadInfo()
                     loadMedia()
                     startStatusLoop()
@@ -484,7 +489,11 @@ class MainActivity : Activity() {
                 onFailure = { error ->
                     connected = false
                     showConnect()
-                    connectStatus.text = friendlyError(error)
+                    val failure = StringBuilder(friendlyError(error))
+                    if (isVpnActive()) {
+                        failure.append('\n').append(getString(R.string.network_vpn_warning))
+                    }
+                    connectStatus.text = failure.toString()
                 },
             )
         }
@@ -555,7 +564,6 @@ class MainActivity : Activity() {
         liveStream.setOnPreparedListener { player ->
             streamPrepared = true
             player.isLooping = true
-            fitStreamFrame(player.videoWidth, player.videoHeight)
             streamPlaceholder.visibility = View.GONE
             updateStreamPlayback()
         }
@@ -585,24 +593,6 @@ class MainActivity : Activity() {
         }
     }
 
-    /**
-     * Resize the viewfinder to the stream's aspect ratio so a 4:3 camera feed
-     * fills the width instead of sitting in wide black bars.
-     */
-    private fun fitStreamFrame(videoWidth: Int, videoHeight: Int) {
-        if (videoWidth <= 0 || videoHeight <= 0) {
-            return
-        }
-        val metrics = resources.displayMetrics
-        val width = metrics.widthPixels - (32 * metrics.density).toInt()
-        val height = (width.toLong() * videoHeight / videoWidth).toInt()
-        val clamped = height.coerceIn(
-            (160 * metrics.density).toInt(),
-            (320 * metrics.density).toInt(),
-        )
-        streamFrame.layoutParams = streamFrame.layoutParams.apply { this.height = clamped }
-    }
-
     private fun stopLiveStream() {
         streamPrepared = false
         liveStream.stopPlayback()
@@ -628,10 +618,14 @@ class MainActivity : Activity() {
     private fun registerWifiCallback() {
         val request = NetworkRequest.Builder()
             .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+            // VPN on/off must refresh the connection-screen warning too.
+            .addTransportType(NetworkCapabilities.TRANSPORT_VPN)
             .build()
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
-                wifiNetworks.add(network)
+                if (hasWifiTransport(network)) {
+                    wifiNetworks.add(network)
+                }
                 runOnUiThread {
                     if (isFinishing || isDestroyed) {
                         return@runOnUiThread
@@ -657,6 +651,42 @@ class MainActivity : Activity() {
         runCatching { connectivity.registerNetworkCallback(request, callback) }
     }
 
+    private fun hasWifiTransport(network: Network): Boolean = runCatching {
+        connectivity.getNetworkCapabilities(network)
+            ?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+    }.getOrDefault(false)
+
+    private fun isVpnActive(): Boolean = runCatching {
+        connectivity.allNetworks.any { network ->
+            connectivity.getNetworkCapabilities(network)
+                ?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
+        }
+    }.getOrDefault(false)
+
+    /**
+     * The network callback normally fires when a VPN appears or disappears,
+     * but it can miss the transition; poll as a safety net so the warning
+     * clears on its own when the user turns the VPN off.
+     */
+    private fun startVpnWatch() {
+        vpnWatchJob?.cancel()
+        vpnWatchJob = scope.launch {
+            var last: Boolean? = null
+            while (isActive) {
+                val active = isVpnActive()
+                if (last == null || active != last) {
+                    last = active
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) {
+                            updateNetworkUi()
+                        }
+                    }
+                }
+                delay(2_000)
+            }
+        }
+    }
+
     private fun refreshWifiState() {
         val activeIsWifi = runCatching {
             connectivity.getNetworkCapabilities(connectivity.activeNetwork)
@@ -676,24 +706,27 @@ class MainActivity : Activity() {
         }
 
         val host = cameraAddress()
-        when (cameraOnWifiSubnet(host)) {
-            true -> {
-                networkStatus.text = getString(R.string.network_wifi_camera, host)
-                networkStatus.setTextColor(getColor(R.color.success))
-            }
-
-            false -> {
-                networkStatus.text = getString(R.string.network_wifi_wrong_camera, host)
-                networkStatus.setTextColor(getColor(R.color.accent))
-            }
-
+        val onSubnet = cameraOnWifiSubnet(host)
+        val message = when (onSubnet) {
+            true -> getString(R.string.network_wifi_camera, host)
+            false -> getString(R.string.network_wifi_wrong_camera, host)
             // A hostname or non-IPv4 address: the subnet cannot be checked, so
             // stay neutral instead of claiming the network is right.
-            null -> {
-                networkStatus.text = getString(R.string.network_wifi_ready)
-                networkStatus.setTextColor(getColor(R.color.text_secondary))
-            }
+            null -> getString(R.string.network_wifi_ready)
         }
+
+        if (isVpnActive()) {
+            // A VPN tunnel can hijack the route to the camera's subnet, so the
+            // Wi-Fi verdict alone is not enough; warn instead of promising.
+            networkStatus.text = "${getString(R.string.network_vpn_warning)}\n$message"
+            networkStatus.setTextColor(getColor(R.color.accent))
+            return
+        }
+
+        networkStatus.text = message
+        networkStatus.setTextColor(
+            getColor(if (onSubnet == true) R.color.success else R.color.text_secondary),
+        )
     }
 
     /**
@@ -845,9 +878,14 @@ class MainActivity : Activity() {
         }
 
         val battery = validBattery(info.battery)
-        val batteryText = battery?.let { "$it%" } ?: "—"
-        liveBatteryChip.text = batteryText
-        infoBattery.text = batteryText
+        val charging = info.charging
+        val batteryText = battery?.let { "$it%" } ?: if (charging) "USB" else "—"
+        applyBatteryChip(batteryText, charging)
+        infoBattery.text = if (charging) {
+            getString(R.string.battery_charging, batteryText)
+        } else {
+            batteryText
+        }
 
         liveSdValue.text = if (info.sdTotalBytes == 0UL) {
             "—"
@@ -877,6 +915,11 @@ class MainActivity : Activity() {
             wifiPrefilled = true
         }
 
+        if (!cameraStateAdopted) {
+            cameraStateAdopted = true
+            adoptCameraState(info)
+        }
+
         if (recording) {
             liveStateChip.text = "REC"
             liveStateChip.setTextColor(getColor(R.color.brand))
@@ -884,6 +927,26 @@ class MainActivity : Activity() {
             liveStateChip.text = info.appStatus.ifBlank { "idle" }.uppercase(Locale.US)
             liveStateChip.setTextColor(getColor(R.color.text_secondary))
         }
+    }
+
+    /**
+     * Adopt the camera's own mode/recording state once, right after a
+     * (re)connect, so the UI does not claim photo mode while the camera is
+     * actually recording video.
+     */
+    private fun adoptCameraState(info: CameraInfo) {
+        val mode = when (info.systemMode.trim().lowercase(Locale.US)) {
+            "record" -> MODE_VIDEO
+            "capture" -> MODE_PHOTO
+            else -> liveMode
+        }
+        liveMode = mode
+        if (info.appStatus.contains("record", ignoreCase = true) && !recording) {
+            recording = true
+            recordStartedAt = SystemClock.elapsedRealtime()
+            startRecordTicker()
+        }
+        updateActionUi()
     }
 
     // ---------------------------------------------------------------------
@@ -949,6 +1012,10 @@ class MainActivity : Activity() {
         modePhotoButton.setTextColor(getColor(if (photo) R.color.text_primary else R.color.text_secondary))
         modeVideoButton.setTextColor(getColor(if (photo) R.color.text_secondary else R.color.text_primary))
 
+        val modeEnabled = connected && !recording && !modeBusy
+        modePhotoButton.isEnabled = modeEnabled
+        modeVideoButton.isEnabled = modeEnabled
+
         when {
             recording -> {
                 actionButton.setImageResource(R.drawable.ic_stop)
@@ -978,6 +1045,25 @@ class MainActivity : Activity() {
                 actionButton.isEnabled = connected && !captureBusy && !modeBusy
             }
         }
+    }
+
+    /**
+     * Show the charge level, with a bolt and a success tint while the camera
+     * reports USB power (`msg_id 13`, `type: "adapter"`).
+     */
+    private fun applyBatteryChip(text: String, charging: Boolean) {
+        liveBatteryChip.text = text
+        liveBatteryChip.setCompoundDrawablesRelativeWithIntrinsicBounds(
+            if (charging) R.drawable.ic_battery_charging else R.drawable.ic_battery,
+            0,
+            0,
+            0,
+        )
+        liveBatteryChip.setCompoundDrawableTintList(
+            ColorStateList.valueOf(
+                getColor(if (charging) R.color.success else R.color.text_secondary),
+            ),
+        )
     }
 
     private fun openStream() {
@@ -1808,6 +1894,8 @@ class MainActivity : Activity() {
                 getString(R.string.camera_unreachable)
 
             lower.contains("refused") -> getString(R.string.camera_refused)
+
+            lower.contains("rval=-21") -> getString(R.string.command_rejected)
             else -> text
         }
     }

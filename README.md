@@ -25,10 +25,12 @@ the camera on its access point.
   current Wi-Fi subnet (not merely that Wi-Fi is on), opens the system Wi-Fi
   picker, and only auto-reconnects to the last camera on a matching network.
   The toggle can be turned off.
-- Inline RTSP live view starts as soon as the app connects, sized to the
-  stream, and pauses while another tab is open. If the codec cannot be played
-  in-process, the RTSP URL (`rtsp://<host>/live`) opens in an external player.
-- Battery percentage and free SD space in the header, refreshed on demand.
+- Inline RTSP live view starts as soon as the app connects, fills the screen
+  width above the pinned photo/video controls, and pauses while another tab is
+  open. If the codec cannot be played in-process, the RTSP URL
+  (`rtsp://<host>/live`) opens in an external player.
+- Battery percentage and free SD space in the header, refreshed on demand; the
+  battery chip grows a bolt while the camera reports USB power.
 - Switch between **Photo** and **Video** modes.
 - Shutter with a recording timer; the gallery refreshes when the file lands.
 

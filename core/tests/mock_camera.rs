@@ -7,7 +7,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::time::timeout;
 
-use yi_cam_core::camera::Camera;
+use yi_cam_core::camera::{BatteryReading, Camera};
 use yi_cam_core::error::Error;
 use yi_cam_core::media;
 use yi_cam_core::transport::{Connection, ConnectionConfig};
@@ -263,9 +263,116 @@ async fn reads_battery_after_an_unsolicited_adapter_frame() {
 
     assert_eq!(
         camera.probe_battery().await.unwrap(),
-        Some("87".to_string())
+        Some(BatteryReading {
+            level: "87".to_string(),
+            charging: false,
+        })
     );
     assert_eq!(camera.setting("battery"), Some("87"));
+    assert!(!camera.battery_charging());
+
+    camera.close().await.unwrap();
+    server.await.unwrap();
+}
+
+#[tokio::test]
+async fn reports_usb_power_as_charging() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+
+    let server = tokio::spawn(async move {
+        let (mut socket, _) = listener.accept().await.unwrap();
+        let mut buffer = Vec::new();
+
+        let start = read_request(&mut socket, &mut buffer).await;
+        assert_eq!(start["msg_id"].as_u64(), Some(257));
+        socket
+            .write_all(br#"{"msg_id":257,"rval":0,"param":12}"#)
+            .await
+            .unwrap();
+
+        let info = read_request(&mut socket, &mut buffer).await;
+        assert_eq!(info["msg_id"].as_u64(), Some(13));
+        socket
+            .write_all(br#"{"msg_id":13,"rval":0,"type":"adapter","param":"100"}"#)
+            .await
+            .unwrap();
+
+        let close = read_request(&mut socket, &mut buffer).await;
+        assert_eq!(close["msg_id"].as_u64(), Some(258));
+        socket
+            .write_all(br#"{"msg_id":258,"rval":0}"#)
+            .await
+            .unwrap();
+    });
+
+    let mut camera = Camera::connect(ConnectionConfig::new(
+        address.ip().to_string(),
+        address.port(),
+        Duration::from_secs(2),
+    ))
+    .await
+    .unwrap();
+
+    assert_eq!(
+        camera.probe_battery().await.unwrap(),
+        Some(BatteryReading {
+            level: "100".to_string(),
+            charging: true,
+        })
+    );
+    assert!(camera.battery_charging());
+
+    camera.close().await.unwrap();
+    server.await.unwrap();
+}
+
+#[tokio::test]
+async fn reports_unknown_usb_level_as_charging() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+
+    let server = tokio::spawn(async move {
+        let (mut socket, _) = listener.accept().await.unwrap();
+        let mut buffer = Vec::new();
+
+        let start = read_request(&mut socket, &mut buffer).await;
+        assert_eq!(start["msg_id"].as_u64(), Some(257));
+        socket
+            .write_all(br#"{"msg_id":257,"rval":0,"param":12}"#)
+            .await
+            .unwrap();
+
+        // USB power on this firmware: two `adapter` frames with an unknown
+        // level (`param: -1`); no numeric battery is available.
+        for _ in 0..2 {
+            let info = read_request(&mut socket, &mut buffer).await;
+            assert_eq!(info["msg_id"].as_u64(), Some(13));
+            socket
+                .write_all(br#"{"msg_id":13,"rval":0,"type":"adapter","param":"-1"}"#)
+                .await
+                .unwrap();
+        }
+
+        let close = read_request(&mut socket, &mut buffer).await;
+        assert_eq!(close["msg_id"].as_u64(), Some(258));
+        socket
+            .write_all(br#"{"msg_id":258,"rval":0}"#)
+            .await
+            .unwrap();
+    });
+
+    let mut camera = Camera::connect(ConnectionConfig::new(
+        address.ip().to_string(),
+        address.port(),
+        Duration::from_secs(2),
+    ))
+    .await
+    .unwrap();
+
+    assert_eq!(camera.probe_battery().await.unwrap(), None);
+    assert!(camera.battery_charging());
+    assert_eq!(camera.setting("battery"), None);
 
     camera.close().await.unwrap();
     server.await.unwrap();

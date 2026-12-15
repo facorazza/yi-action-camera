@@ -13,6 +13,7 @@ use crate::transport::{Connection, ConnectionConfig};
 pub struct Camera {
     conn: Connection,
     settings: BTreeMap<String, String>,
+    battery_charging: bool,
 }
 
 impl Camera {
@@ -23,6 +24,7 @@ impl Camera {
         Ok(Self {
             conn,
             settings: BTreeMap::new(),
+            battery_charging: false,
         })
     }
 
@@ -186,15 +188,28 @@ impl Camera {
     /// Some firmware pushes an unsolicited `adapter` frame before the actual
     /// `battery` response, so a second request is made when the first frame
     /// does not carry a level. A valid level is cached in the settings map.
-    pub async fn probe_battery(&mut self) -> Result<Option<String>> {
+    /// USB power can report `param: -1` (level unknown); that still marks the
+    /// camera as charging without caching a bogus level.
+    pub async fn probe_battery(&mut self) -> Result<Option<BatteryReading>> {
         for _ in 0..2 {
             let response = self.conn.request(msg::GET_DEVICE_INFO, Map::new()).await?;
-            if let Some(battery) = battery_from_response(&response) {
-                self.settings.insert("battery".to_string(), battery.clone());
-                return Ok(Some(battery));
+            if let Some(reading) = battery_from_response(&response) {
+                self.settings
+                    .insert("battery".to_string(), reading.level.clone());
+                self.battery_charging = reading.charging;
+                return Ok(Some(reading));
+            }
+            if is_adapter_frame(&response) {
+                self.battery_charging = true;
+                self.settings.remove("battery");
             }
         }
         Ok(None)
+    }
+
+    /// Whether the last `msg_id 13` frame reported USB power.
+    pub fn battery_charging(&self) -> bool {
+        self.battery_charging
     }
 
     pub async fn set_capture_mode(&mut self, mode: &str, option: &str) -> Result<()> {
@@ -472,20 +487,39 @@ impl Camera {
     }
 }
 
+/// A charge level reported by `msg_id 13`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BatteryReading {
+    pub level: String,
+    /// `true` when the frame came from `type: "adapter"` (USB power).
+    pub charging: bool,
+}
+
+/// Whether a `msg_id 13` frame reports USB power (`type: "adapter"`),
+/// including the unknown-level `param: -1` variant.
+pub fn is_adapter_frame(value: &Value) -> bool {
+    value.get("type").and_then(Value::as_str) == Some("adapter")
+}
+
 /// Extract a 0-100 charge level from a `msg_id 13` response.
 ///
 /// Firmware on battery sends `type: battery`; on USB power it sends
 /// `type: adapter` with the same charge level, or `param: -1` when the level is
 /// unknown. Both carry a percentage, so only the 0-100 range decides whether a
 /// frame is usable.
-pub fn battery_from_response(value: &Value) -> Option<String> {
+pub fn battery_from_response(value: &Value) -> Option<BatteryReading> {
     let kind = value.get("type").and_then(Value::as_str)?;
-    if kind != "battery" && kind != "adapter" {
-        return None;
-    }
+    let charging = match kind {
+        "battery" => false,
+        "adapter" => true,
+        _ => return None,
+    };
     let level = value.get("param").map(value_to_string)?;
     let level = level.trim().parse::<i64>().ok()?;
-    (0..=100).contains(&level).then(|| level.to_string())
+    (0..=100).contains(&level).then(|| BatteryReading {
+        level: level.to_string(),
+        charging,
+    })
 }
 
 /// Build the combined `wifi_update` parameter understood by newer firmware.
@@ -563,18 +597,23 @@ mod tests {
 
     #[test]
     fn parses_only_real_battery_levels() {
+        let reading = |level: &str, charging: bool| BatteryReading {
+            level: level.to_string(),
+            charging,
+        };
         assert_eq!(
             battery_from_response(&json!({"msg_id": 13, "type": "battery", "param": "87"})),
-            Some("87".to_string())
+            Some(reading("87", false))
         );
         assert_eq!(
             battery_from_response(&json!({"msg_id": 13, "type": "battery", "param": 0})),
-            Some("0".to_string())
+            Some(reading("0", false))
         );
-        // USB power reports the same level through `adapter`; -1 is "unknown".
+        // USB power reports the same level through `adapter`, and marks it as
+        // charging; -1 is "unknown".
         assert_eq!(
             battery_from_response(&json!({"msg_id": 13, "type": "adapter", "param": "100"})),
-            Some("100".to_string())
+            Some(reading("100", true))
         );
         assert_eq!(
             battery_from_response(&json!({"msg_id": 13, "type": "adapter", "param": "-1"})),
@@ -586,6 +625,10 @@ mod tests {
         );
         assert_eq!(
             battery_from_response(&json!({"msg_id": 13, "type": "battery", "param": "n/a"})),
+            None
+        );
+        assert_eq!(
+            battery_from_response(&json!({"msg_id": 13, "type": "wifi", "param": "42"})),
             None
         );
     }

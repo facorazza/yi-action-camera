@@ -13,6 +13,7 @@
     <string name="network_wifi_camera">Wi-Fi connected. %1$s is on this network.</string>
     <string name="network_wifi_wrong_camera">Wi-Fi connected, but %1$s is not on this network. Join the camera\'s Wi-Fi.</string>
     <string name="network_wifi_off">Not on Wi-Fi. Join the camera\'s network (usually YI_…).</string>
+    <string name="network_vpn_warning">A VPN is on. It can block access to the camera; turn it off and try again.</string>
     <string name="open_wifi_settings">Open Wi-Fi settings</string>
     <string name="auto_connect">Connect automatically on Wi-Fi</string>
     <string name="wifi_settings_failed">No app can open Wi-Fi settings.</string>
@@ -37,6 +38,7 @@
     <string name="no_media">No media yet</string>
     <string name="no_media_hint">Take a photo or record a clip to see it here.</string>
     <string name="battery">Battery</string>
+    <string name="battery_charging">%1$s · charging</string>
     <string name="capturing">Capturing photo…</string>
     <string name="photo_saved">Photo saved</string>
     <string name="saving_clip">Saving clip…</string>
@@ -56,6 +58,7 @@
     <string name="camera_offline">No response from the camera. Check that it is on and that you are on its Wi-Fi.</string>
     <string name="camera_unreachable">Join the camera\'s Wi-Fi first.</string>
     <string name="camera_refused">The camera refused the connection.</string>
+    <string name="command_rejected">The camera rejected that command. If it is still recording, stop the recording and try again.</string>
 
     <string name="live_view">Live view</string>
     <string name="connected">Connected</string>

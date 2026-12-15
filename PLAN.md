@@ -198,7 +198,9 @@ The MVP uses HTTP for thumbnails and keeps the socket path as a documented fallb
   media; there is no format, factory reset or raw command.
 - **Battery:** `msg_id 13`. The firmware replies `type: "battery"` on battery power and
   `type: "adapter"` on USB; both carry `param` 0-100, so both are accepted. `param -1`
-  means the level is unknown; the client probes once more and ignores it.
+  means the level is unknown; the client probes once more and ignores it. An `adapter`
+  reply also sets `CameraInfo.charging`, which the Live header renders as a bolt and a
+  green tint so a plugged-in camera is distinguishable from one on battery.
 - **Wi-Fi:** newer firmware accepts `msg_id 2`, `type: "wifi_update"`,
   `param: "wifi_ssid:<ssid>,wifi_password:<password>,reboot:1"`. Older firmware needs
   separate `wifi_ssid`/`wifi_password` writes followed by `msg_id 16777224`. Both paths
@@ -270,7 +272,9 @@ Connect (host:port)
 
 Live
   Header          connection state, SD free, battery %, manual refresh
-  Preview         inline RTSP player, auto-started; external player fallback
+  Preview         inline RTSP player fills the width above a pinned capture card,
+                  auto-started; letterboxed at the stream's aspect ratio;
+                  external player fallback
   Mode switch     Photo / Video; msg_id 2 system_mode
   Shutter         photo capture or record start/stop
 
