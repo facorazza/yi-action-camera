@@ -13,6 +13,7 @@ use crate::transport::{Connection, ConnectionConfig};
 pub struct Camera {
     conn: Connection,
     settings: BTreeMap<String, String>,
+    session_model: Option<String>,
     battery_charging: bool,
 }
 
@@ -21,9 +22,11 @@ impl Camera {
     pub async fn connect(config: ConnectionConfig) -> Result<Self> {
         let mut conn = Connection::connect(config).await?;
         conn.start_session().await?;
+        let session_model = conn.session_model().map(str::to_string);
         Ok(Self {
             conn,
             settings: BTreeMap::new(),
+            session_model,
             battery_charging: false,
         })
     }
@@ -108,7 +111,10 @@ impl Camera {
     }
 
     pub fn model(&self) -> &str {
-        self.setting("model").unwrap_or("")
+        self.setting("model")
+            .filter(|model| !model.is_empty())
+            .or(self.session_model.as_deref())
+            .unwrap_or(crate::protocol::DEFAULT_MODEL)
     }
 
     pub fn serial_number(&self) -> Option<&str> {

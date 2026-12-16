@@ -170,7 +170,7 @@ impl CameraClient {
 
         Ok(CameraInfo {
             host: self.host.clone(),
-            model: setting("model"),
+            model: camera.model().to_string(),
             serial_number: setting("serial_number"),
             firmware: setting("sw_version"),
             battery: battery_text(&setting("battery")),

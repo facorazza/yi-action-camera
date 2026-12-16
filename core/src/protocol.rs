@@ -53,6 +53,10 @@ pub mod msg {
     pub const NOTIFICATION: u32 = 7;
 }
 
+/// Firmware that does not report `model` is treated as the original Z13
+/// family, matching the official Android app.
+pub const DEFAULT_MODEL: &str = "Z13";
+
 /// System mode strings used by `msg_id 2`, `type: "system_mode"`.
 pub mod system_mode {
     pub const RECORD: &str = "record";

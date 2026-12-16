@@ -496,3 +496,95 @@ async fn updates_wifi_with_the_combined_setting() {
     camera.close().await.unwrap();
     server.await.unwrap();
 }
+
+#[tokio::test]
+async fn reads_model_from_session_start_when_settings_omit_it() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+
+    let server = tokio::spawn(async move {
+        let (mut socket, _) = listener.accept().await.unwrap();
+        let mut buffer = Vec::new();
+
+        let start = read_request(&mut socket, &mut buffer).await;
+        assert_eq!(start["msg_id"].as_u64(), Some(257));
+        socket
+            .write_all(br#"{"msg_id":257,"rval":0,"param":4,"model":"Z18"}"#)
+            .await
+            .unwrap();
+
+        let settings = read_request(&mut socket, &mut buffer).await;
+        assert_eq!(settings["msg_id"].as_u64(), Some(3));
+        socket
+            .write_all(br#"{"msg_id":3,"rval":0,"param":[{"serial_number":"ABC"}]}"#)
+            .await
+            .unwrap();
+
+        let close = read_request(&mut socket, &mut buffer).await;
+        assert_eq!(close["msg_id"].as_u64(), Some(258));
+        socket
+            .write_all(br#"{"msg_id":258,"rval":0}"#)
+            .await
+            .unwrap();
+    });
+
+    let mut camera = Camera::connect(ConnectionConfig::new(
+        address.ip().to_string(),
+        address.port(),
+        Duration::from_secs(2),
+    ))
+    .await
+    .unwrap();
+
+    assert_eq!(camera.model(), "Z18");
+    camera.refresh_settings().await.unwrap();
+    assert_eq!(camera.setting("model"), None);
+    assert_eq!(camera.model(), "Z18");
+    camera.close().await.unwrap();
+    server.await.unwrap();
+}
+
+#[tokio::test]
+async fn defaults_missing_model_to_z13() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+
+    let server = tokio::spawn(async move {
+        let (mut socket, _) = listener.accept().await.unwrap();
+        let mut buffer = Vec::new();
+
+        let start = read_request(&mut socket, &mut buffer).await;
+        assert_eq!(start["msg_id"].as_u64(), Some(257));
+        socket
+            .write_all(br#"{"msg_id":257,"rval":0,"param":9}"#)
+            .await
+            .unwrap();
+
+        let settings = read_request(&mut socket, &mut buffer).await;
+        assert_eq!(settings["msg_id"].as_u64(), Some(3));
+        socket
+            .write_all(br#"{"msg_id":3,"rval":0,"param":[{"model":""},{"serial_number":"ABC"}]}"#)
+            .await
+            .unwrap();
+
+        let close = read_request(&mut socket, &mut buffer).await;
+        assert_eq!(close["msg_id"].as_u64(), Some(258));
+        socket
+            .write_all(br#"{"msg_id":258,"rval":0}"#)
+            .await
+            .unwrap();
+    });
+
+    let mut camera = Camera::connect(ConnectionConfig::new(
+        address.ip().to_string(),
+        address.port(),
+        Duration::from_secs(2),
+    ))
+    .await
+    .unwrap();
+
+    camera.refresh_settings().await.unwrap();
+    assert_eq!(camera.model(), "Z13");
+    camera.close().await.unwrap();
+    server.await.unwrap();
+}

@@ -45,6 +45,10 @@ Request shape:
 ```
 
 - `rval < 0` or `param < 0` = failure.
+- The response can carry a top-level `model` (e.g. `Z18`). Classic firmware may
+  omit `model` from both the session response and `GET_ALL_SETTINGS`; the
+  official app defaults the model to `Z13` (the original camera family, which
+  also covers hardware variants such as `26L`).
 - The app re-auths on reconnect with 257; it also sends 1793 as a keepalive.
 - Heartbeat: `{"msg_id":16777244,"token":<token>}` every ~5000 ms.
 - Close: `{"msg_id":258,"token":<token>}`.
@@ -168,7 +172,8 @@ after connecting and whenever the user taps **Sync now**.
 
 ## 6. Settings and modes
 
-`GET_ALL_SETTINGS` payload example:
+`GET_ALL_SETTINGS` payload example (some classic firmware omits `model`; see the
+session fallback above):
 
 ```json
 {"msg_id":3,"rval":0,"param":[

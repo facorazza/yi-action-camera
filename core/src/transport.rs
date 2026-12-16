@@ -46,6 +46,7 @@ pub struct Connection {
     stream: TcpStream,
     buf: BytesMut,
     token: Option<i64>,
+    session_model: Option<String>,
     cfg: ConnectionConfig,
 }
 
@@ -64,6 +65,7 @@ impl Connection {
             stream,
             buf: BytesMut::with_capacity(READ_CHUNK),
             token: None,
+            session_model: None,
             cfg,
         })
     }
@@ -80,6 +82,14 @@ impl Connection {
         self.token
     }
 
+    /// The model reported alongside the session start response, when present.
+    ///
+    /// Classic firmware may omit `model` from `GET_ALL_SETTINGS`; the official
+    /// app reads it from the `257` response (falling back to `Z13`).
+    pub fn session_model(&self) -> Option<&str> {
+        self.session_model.as_deref()
+    }
+
     /// Perform the 257 handshake and store the session token.
     pub async fn start_session(&mut self) -> Result<i64> {
         let mut params = Map::new();
@@ -87,6 +97,12 @@ impl Connection {
         params.insert("heartbeat".to_string(), json!(1));
 
         let response = self.request(msg::START_SESSION, params).await?;
+        self.session_model = response
+            .get("model")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|model| !model.is_empty())
+            .map(str::to_string);
         let token = response
             .get("param")
             .and_then(|v| {
