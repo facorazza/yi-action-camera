@@ -1,0 +1,42 @@
+title: YI Action Camera
+description: Local-only Android client and host CLI for YI action cameras.
+
+# GitHub Pages builds the documentation straight from README.md and docs/.
+# Everything that is not documentation is kept out of the published site.
+theme: minima
+markdown: kramdown
+
+plugins:
+  - jekyll-optional-front-matter
+  - jekyll-relative-links
+  - jekyll-readme-index
+
+relative_links:
+  enabled: true
+
+exclude:
+  - .devcontainer
+  - .github
+  - .gradle
+  - .idea
+  - .kotlin
+  - app
+  - bindgen
+  - cli
+  - core
+  - gradle
+  - scripts
+  - target
+  - ACTIONS.md
+  - Cargo.lock
+  - Cargo.toml
+  - build.gradle.kts
+  - ci.sh
+  - gradle.properties
+  - gradlew
+  - gradlew.bat
+  - rust-toolchain.toml
+  - settings.gradle.kts
+  - local.properties
+  - YI-Action-Camera_3.9.4.apk
+  - "*.apk"

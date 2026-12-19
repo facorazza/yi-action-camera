@@ -28,8 +28,9 @@ The shell is deliberately thin: UI, lifecycle, permissions and
 
 `./ci.sh` is the one entry point; run it before you finish a change.
 
-- `./ci.sh` — `cargo fmt --check`, clippy `-D warnings`, `cargo test`, then the
-  Android lint/unit-test/debug build when `ANDROID_HOME` is set.
+- `./ci.sh` — docs link check, `cargo fmt --check`, clippy `-D warnings`,
+  `cargo test`, release build, then Android lint/unit-test/debug+release build
+  and the generated-binding diff when `ANDROID_HOME` is set.
 - `cargo test --workspace --locked` — host test suite (unit + mock camera).
 - `cargo clippy --workspace --all-targets --locked -- -D warnings` — lint only.
 - `cargo fmt --all` / `cargo fmt --all -- --check` — format / verify.
@@ -44,6 +45,8 @@ The shell is deliberately thin: UI, lifecycle, permissions and
 - `./gradlew :app:assembleRelease` — release APK (arm64), minified.
 - `./gradlew :app:lintDebug :app:testDebugUnitTest` — Android checks only.
 - `./gradlew :app:installDebug` — build and install on the current adb device.
+- `git tag v<versionName>` and push — `release.yml` builds, signs with
+  repository secrets and publishes the APK (`docs/release.md`).
 - `adb install -r app/build/outputs/apk/debug/app-debug.apk` — install a built
   debug APK.
 

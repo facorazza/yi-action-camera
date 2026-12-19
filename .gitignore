@@ -19,3 +19,7 @@ local.properties
 *.apk
 .env
 .DS_Store
+
+# Local docs build and Jekyll cache.
+/_site/
+/.jekyll-cache/

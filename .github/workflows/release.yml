@@ -1,0 +1,97 @@
+name: release
+
+# Build, sign and publish the arm64 release APK when a v<versionName> tag is
+# pushed. The signing key lives in repository secrets and never in the
+# repository; setup is described in docs/release.md.
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_NDK_VERSION: "4.1.2"
+  ANDROID_NDK_VERSION: "27.1.12297006"
+  ANDROID_PLATFORM_VERSION: "android-35"
+  ANDROID_BUILD_TOOLS_VERSION: "35.0.0"
+
+jobs:
+  release:
+    name: build, sign and publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      # The tag is the version: it must match the Gradle versionName and the
+      # Cargo workspace version, or the release fails before building.
+      - name: Verify the tag matches the version
+        run: |
+          tag=${GITHUB_REF_NAME#v}
+          gradle_version=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n1)
+          cargo_version=$(sed -n '/^\[workspace\.package\]/,/^\[/ s/^version = "\([^"]*\)".*/\1/p' Cargo.toml | head -n1)
+          if [ "$tag" != "$gradle_version" ] || [ "$tag" != "$cargo_version" ]; then
+            echo "tag v$tag does not match versionName $gradle_version or Cargo $cargo_version" >&2
+            exit 1
+          fi
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          packages: platform-tools
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - name: Install Android SDK packages and cargo-ndk
+        run: |
+          sdkmanager \
+            "platforms;$ANDROID_PLATFORM_VERSION" \
+            "build-tools;$ANDROID_BUILD_TOOLS_VERSION" \
+            "ndk;$ANDROID_NDK_VERSION"
+          cargo install cargo-ndk --version "$CARGO_NDK_VERSION" --locked
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
+      - name: Build the release APK
+        run: ./gradlew :app:assembleRelease --no-daemon
+      - name: Check the release APK is arm64-only
+        run: |
+          apk=app/build/outputs/apk/release/app-release-unsigned.apk
+          test -f "$apk"
+          so=$(unzip -l "$apk" | awk '/libyi_cam_core\.so$/ { print $1; exit }')
+          echo "release APK: $(stat -c%s "$apk") bytes; libyi_cam_core.so: ${so:-missing} bytes"
+          test -n "$so"
+          if unzip -l "$apk" | grep -q 'lib/x86_64/'; then
+            echo "x86_64 must not ship in the release APK" >&2
+            exit 1
+          fi
+      # The keystore comes from repository secrets (see docs/release.md);
+      # sign-release.sh verifies the signature and writes the SHA-256.
+      - name: Sign the release APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "the KEYSTORE_BASE64 secret is not set; see docs/release.md" >&2
+            exit 1
+          fi
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          KEYSTORE="$RUNNER_TEMP/release.jks" \
+            scripts/sign-release.sh app/build/outputs/apk/release/app-release-unsigned.apk dist
+      - name: Publish the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          cp dist/app-release.apk "dist/yi-action-camera-$version.apk"
+          (cd dist && sha256sum "yi-action-camera-$version.apk" > "yi-action-camera-$version.apk.sha256")
+          gh release create "$GITHUB_REF_NAME" \
+            "dist/yi-action-camera-$version.apk" \
+            "dist/yi-action-camera-$version.apk.sha256" \
+            --title "$GITHUB_REF_NAME" \
+            --generate-notes
