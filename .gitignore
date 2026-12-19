@@ -18,6 +18,12 @@ local.properties
 /out/
 *.apk
 .env
+
+# Signing keys never enter the repository; they live in repository secrets.
+*.jks
+*.keystore
+*.p12
+*.pfx
 .DS_Store
 
 # Local docs build and Jekyll cache.
