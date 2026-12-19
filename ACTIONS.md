@@ -26,7 +26,7 @@ Acceptance: `podman build` succeeds; `podman run ... jadx --version` prints 1.5.
 - [x] Write `AGENTS.md` (layout, commands, rules).
 - [x] Write `docs/protocol.md` (command map, framing, media, firmware).
 - [ ] Add `README.md` with quick-start and hardware warning.
-- [ ] Add license (choose with the owner; default: MIT or Apache-2.0).
+- [x] Add license (MIT, see `LICENSE`).
 
 Acceptance: a new contributor can understand scope and protocol from the docs alone.
 

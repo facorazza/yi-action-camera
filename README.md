@@ -130,3 +130,7 @@ contacts real hardware.
 
 See [PLAN.md](PLAN.md) for the design and milestones, [docs/protocol.md](docs/protocol.md)
 for the command map, and [AGENTS.md](AGENTS.md) for repository rules.
+
+## License
+
+MIT; see [LICENSE](LICENSE).
