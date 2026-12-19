@@ -32,27 +32,49 @@ jobs:
     name: docs build
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      enabled: ${{ steps.pages-enabled.outputs.enabled }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      # GitHub Pages is unavailable for private repositories on plans that do
+      # not include it. Skip the deploy instead of failing every push; ci.yml
+      # still validates the docs build.
+      - name: Check whether Pages is enabled
+        id: pages-enabled
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh api "repos/${GITHUB_REPOSITORY}/pages" >/dev/null 2>&1; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::GitHub Pages is not enabled for ${GITHUB_REPOSITORY}; skipping the docs deploy"
+          fi
       - name: Check documentation links
+        if: steps.pages-enabled.outputs.enabled == 'true'
         run: python3 scripts/check-docs.py
       - id: pages
+        if: steps.pages-enabled.outputs.enabled == 'true'
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6
       - name: Build the site
+        if: steps.pages-enabled.outputs.enabled == 'true'
         uses: actions/jekyll-build-pages@44a6e6beabd48582f863aeeb6cb2151cc1716697 # v1.0.13
         with:
           source: ./
           destination: ./_site
           verbose: false
       - name: Check the built site
+        if: steps.pages-enabled.outputs.enabled == 'true'
         run: python3 scripts/check-docs.py --site _site
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
+        if: steps.pages-enabled.outputs.enabled == 'true'
         with:
           path: _site
 
   deploy:
     name: docs deploy
     needs: build
+    if: needs.build.outputs.enabled == 'true'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
