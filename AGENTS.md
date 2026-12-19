@@ -29,8 +29,9 @@ The shell is deliberately thin: UI, lifecycle, permissions and
 `./ci.sh` is the one entry point; run it before you finish a change.
 
 - `./ci.sh` — docs link check, `cargo fmt --check`, clippy `-D warnings`,
-  `cargo test`, release build, then Android lint/unit-test/debug+release build
-  and the generated-binding diff when `ANDROID_HOME` is set.
+  `cargo test`, release build, `cargo audit`, then Android
+  lint/unit-test/debug+release build and the generated-binding diff when
+  `ANDROID_HOME` is set.
 - `cargo test --workspace --locked` — host test suite (unit + mock camera).
 - `cargo clippy --workspace --all-targets --locked -- -D warnings` — lint only.
 - `cargo fmt --all` / `cargo fmt --all -- --check` — format / verify.

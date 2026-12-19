@@ -11,6 +11,14 @@ cargo test --workspace --locked
 cargo build --workspace --release --locked
 ./target/release/yi-cam --version >/dev/null
 
+# Advisory database against Cargo.lock; warnings (e.g. unmaintained) do not
+# fail, but vulnerabilities do.
+if command -v cargo-audit >/dev/null 2>&1; then
+    cargo audit
+else
+    echo "cargo-audit is not installed; skipping the advisory check (CI runs it)" >&2
+fi
+
 # The Android build invokes `cargo ndk` and `bindgen` itself. Skip it on a
 # machine without the SDK rather than failing a host-only review.
 if [ -n "${ANDROID_HOME:-}" ] || [ -f local.properties ]; then
