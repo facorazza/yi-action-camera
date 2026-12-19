@@ -115,6 +115,11 @@ jobs:
     name: docs site
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+      # jekyll-github-metadata asks the Pages API for the base URL; without
+      # this read permission it fails even though the site is built locally.
+      pages: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Check documentation links
